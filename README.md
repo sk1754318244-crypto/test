@@ -1,5 +1,22 @@
 # TikTok Shop 新加坡商品采集入门
 
+## Cloudflare Pages 网页部署
+
+Cloudflare 的框架预设选择 **None**，构建命令为 `npm run build`，构建输出目录为 `dist`，根目录留空。
+构建只使用已提交的 `site/` 快照，不运行采集器、不调用本机 Ollama，也不需要上传 `.env.local`。
+网站包含商品榜单、数据大盘、已生成的 AI 总结及定价计算器。线上显示实际采集日期；采集、汇率更新和 DeepSeek 联网解读仍在 Mac 本机执行。
+
+本机取得新的有效报告后，运行：
+
+```sh
+npm run site:prepare
+npm run build
+```
+
+然后提交并推送 `site/report.json` 和 `site/pricing-reference.json`；Cloudflare 的 Git 集成会重新部署。
+只发布准备好的快照和静态网页，不要提交 `.env.local`、浏览器会话、日志或整个 `output/`。
+采集失败或榜单不完整时，准备命令会拒绝覆盖线上快照。
+
 ## 当前模式：只分析指定卖家中心榜单
 
 当前数据来源固定为：

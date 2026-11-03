@@ -6,6 +6,8 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "build": "node src/site-build.ts",
+    "site:prepare": "node scripts/prepare-site.mjs",
     "start": "node --env-file-if-exists=.env.local src/crawl.ts",
     "sunbrowser": "node --env-file-if-exists=.env.local src/crawl.ts --sunbrowser",
     "current": "node --env-file-if-exists=.env.local src/crawl.ts --sunbrowser --current",

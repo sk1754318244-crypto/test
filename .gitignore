@@ -1,5 +1,6 @@
 node_modules/
 output/
+dist/
 .browser-profile/
 *.tsbuildinfo
 .env.local
