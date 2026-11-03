@@ -60,7 +60,7 @@ $('meta').textContent = '数据采集日 '+report.report_date+' · 数据采集�
 $('footer-date').textContent = '数据日期 '+report.report_date;
 const refreshLabel=document.createElement('p');refreshLabel.id='refresh-state';refreshLabel.className='muted';refreshLabel.setAttribute('role','status');$('meta').after(refreshLabel);
 const schedule=typeof dailySchedule==='undefined'?{hour:7,minute:30}:dailySchedule;
-const scheduleLabel='自动任务：每天北京时间 '+String(schedule.hour).padStart(2,'0')+':'+String(schedule.minute).padStart(2,'0')+' 开始采集，完成后生成对应的 AI 总结。';
+const scheduleLabel=staticSite?'线上数据快照：本机采集完成后重新发布，网站不会自行采集。':'自动任务：每天北京时间 '+String(schedule.hour).padStart(2,'0')+':'+String(schedule.minute).padStart(2,'0')+' 开始采集，完成后生成对应的 AI 总结。';
 refreshLabel.textContent=scheduleLabel;
 if (sellerOnly) {
   const label=document.createElement('p');label.id='source-label';label.className='muted';
@@ -85,7 +85,7 @@ function requestReportReload() {
 const summaryVersion=r=>[r.daily_summary?.status,r.daily_summary?.generated_at,r.daily_summary?.input_hash].join('|');
 async function checkRefresh() {
   // 离线存档不请求网络；本机 latest 网页每分钟检查已发布快照并保留当前栏目刷新。
-  if (checkingRefresh || !['http:','https:'].includes(location.protocol) || !location.pathname.endsWith('/latest.html')) return;
+  if (staticSite || checkingRefresh || !['http:','https:'].includes(location.protocol) || !location.pathname.endsWith('/latest.html')) return;
   checkingRefresh=true;
   try {
     const stateResponse=await fetch(new URL('refresh-status.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(5000)});

@@ -136,7 +136,7 @@ function initPricing() {
     const info=$('pricing-fx-info');info.replaceChildren();
     info.append(valid?'1 CNY = '+Number(fx.rate).toFixed(6)+' SGD；1 SGD = '+Number(fx.inverse).toFixed(4)+' CNY。源日期 '+fx.rate_date+'，获取于 '+new Date(fx.fetched_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+'。':'暂无有效参考汇率，可切换手动填写。');
     if(valid){const link=document.createElement('a');link.href='https://www.chinamoney.com.cn/chinese/bkccpr/';link.textContent=' 中国货币网来源';link.target='_blank';link.rel='noopener noreferrer';info.append(link);}
-    info.append(' 每天 '+String(schedule.hour).padStart(2,'0')+':'+String(schedule.minute).padStart(2,'0')+' 获取最新已发布中间价；非实时成交或结算汇率。');
+    info.append(staticSite?' 此为随网站发布的参考中间价；非实时成交或结算汇率。':' 每天 '+String(schedule.hour).padStart(2,'0')+':'+String(schedule.minute).padStart(2,'0')+' 获取最新已发布中间价；非实时成交或结算汇率。');
     if(reference.fx_error)info.append(' 最近获取失败，正在保留上次有效值：'+reference.fx_error);
     if(valid&&Date.now()-Date.parse(fx.fetched_at)>36*3600000)info.append(' 当前获取记录已超过一天，请检查自动任务。');
     if(fxMode==='manual')info.append(' 当前使用你手动填写的结算汇率。');
@@ -171,10 +171,11 @@ function initPricing() {
   }
   $('pricing-fx-mode').addEventListener('change',()=>{const next=$('pricing-fx-mode').value;if(next===fxMode)return;fxMode=next;document.body.dataset.pricingEditing='true';showReference();invalidate();});
   async function refreshReference(){
-    if(!['http:','https:'].includes(location.protocol))return;
+    if(staticSite || !['http:','https:'].includes(location.protocol))return;
     try {const response=await fetch(new URL('pricing-reference.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(5000)});if(response.ok){reference=await response.json();showReference();}}catch{}
   }
   refreshReference();setInterval(refreshReference,60000);
+  if(staticSite)return;
   let researchPolling=false;
   function showResearch(job){
     $('pricing-research-status').textContent=job.step+(job.error?'：'+job.error:'');

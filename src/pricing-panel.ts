@@ -1,12 +1,12 @@
 // 复用现有灰白、深青、14px设计系统。独立栏目，左侧参数与模板，右侧双币种结果。
-export function pricingPanel(scheduleTime="07:30") {
+export function pricingPanel(scheduleTime="07:30", staticSite=false) {
   const numberField = (id: string, label: string, unit: string, options = "") => `<label class="pricing-field" for="price-${id}"><span>${label}</span><span class="pricing-input"><input id="price-${id}" name="${id}" type="number" min="0" step="any" inputmode="decimal" ${options}><span>${unit}</span></span></label>`;
   const freightField=(id:string,label:string,currency:string)=>`<label class="pricing-field" for="price-${id}"><span>${label}</span><span class="pricing-input"><input id="price-${id}" name="${id}" type="number" min="0" step="any" inputmode="decimal"><select id="price-${currency}" name="${currency}" aria-label="${label}币种"><option value="CNY">CNY</option><option value="SGD">SGD</option></select></span></label>`;
   return `<section id="pricing-panel" aria-label="定价计算器" hidden>
   <div class="pricing-layout">
     <form id="pricing-form" class="panel pricing-parameters" autocomplete="off" novalidate>
       <div class="section-head"><h2>定价参数</h2><span class="badge">新加坡 · SGD</span></div>
-      <p class="pricing-intro muted">填写单件成本与目标利润，试算新加坡站售价。汇率每天北京时间 ${scheduleTime} 更新；平台费率按实际填写。</p>
+      <p class="pricing-intro muted">填写单件成本与目标利润，试算新加坡站售价。${staticSite?"汇率为已发布参考值，可切换手动填写结算汇率":"汇率每天北京时间 "+scheduleTime+" 更新"}；平台费率按实际填写。</p>
       <div class="pricing-template-bar"><label for="pricing-template">已保存模板<select id="pricing-template"><option value="">选择模板</option></select></label><button type="button" id="pricing-load">载入</button><button type="button" id="pricing-delete">删除模板</button></div>
       <label class="pricing-field" for="price-name"><span>模板名称</span><input id="price-name" maxlength="64" placeholder="例如：宠物玩具 · 达人带货"></label>
       <p id="pricing-storage" class="fine" role="status">刷新会清空输入，已保存模板保留且需手动载入；使用计算器时暂停自动重载。不会上传数据。</p>
@@ -53,7 +53,7 @@ export function pricingPanel(scheduleTime="07:30") {
         <p>售价利润率 m：P = C ÷ (1 − f − m)。成本加价率 u：P = C × (1 + u) ÷ (1 − f)。建议标价 = P ÷ 折扣系数，折扣系数 = 所填百分比 ÷ 100（例如 80% 为八折）。本工具不额外加收价外税，其他实际支出需自行计入成本。</p>
         <p>标价向上取整到分，折后成交价四舍五入到分，再核算费用与利润。明细各自保留两位小数，可能有分位尾差。</p>
       </details>
-      <section class="freight-research"><h3>DeepSeek 联网查官方物流</h3><label class="pricing-field" for="pricing-research-question"><span>物流问题（只检索公开官方资料）</span><input id="pricing-research-question" maxlength="180" autocomplete="off" placeholder="例如：中国大陆直邮新加坡头程运费"></label><button type="button" id="pricing-research-start" class="quiet">联网搜索并用本机 DeepSeek 解读</button><p id="pricing-research-status" class="fine" role="status"></p><div id="pricing-research-answer" class="ai-summary"></div><div id="pricing-research-sources"></div><p class="fine">只发送物流问题给搜索引擎，采购价、利润和模板不外传。运费按原始价卡展示，AI 仅解释资料。</p></section>
+      ${staticSite?"<section class=\"freight-research\"><h3>官方物流资料</h3><p class=\"fine\">本页可使用已发布价卡计算运费。DeepSeek 联网解读需在本机网页使用。</p></section>":`<section class="freight-research"><h3>DeepSeek 联网查官方物流</h3><label class="pricing-field" for="pricing-research-question"><span>物流问题（只检索公开官方资料）</span><input id="pricing-research-question" maxlength="180" autocomplete="off" placeholder="例如：中国大陆直邮新加坡头程运费"></label><button type="button" id="pricing-research-start" class="quiet">联网搜索并用本机 DeepSeek 解读</button><p id="pricing-research-status" class="fine" role="status"></p><div id="pricing-research-answer" class="ai-summary"></div><div id="pricing-research-sources"></div><p class="fine">只发送物流问题给搜索引擎，采购价、利润和模板不外传。运费按原始价卡展示，AI 仅解释资料。</p></section>`}
     </aside>
   </div></section>`;
 }

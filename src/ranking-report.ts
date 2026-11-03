@@ -9,7 +9,7 @@ import { quoteFreight } from "./freight-model.ts";
 // 用户原始 SVG 顶部背景与栏目图标嵌入 HTML；共享固定品牌页头和等宽导航，不新增外观切换。
 // 大盘通过概览/类目分布/AI总结页签展示；树图用同色系深浅区分类目，不编码额外指标。
 // 离线单文件：样式、交互、数据均嵌入；无 CDN，无浏览器内 AI 密钥。
-export function reportHtml(report: unknown): string {
+export function reportHtml(report: unknown, options: { staticSite?: boolean; pricingReference?: unknown } = {}): string {
   const sellerOnly=(report as {data_scope?:string})?.data_scope==="seller_center_only";
   const data = JSON.stringify(report).replaceAll("<", "\\u003c");
   const css = ["dashboard.css","pricing.css"].map(file=>readFileSync(new URL(file,import.meta.url),"utf8")).join("\n");
@@ -17,8 +17,8 @@ export function reportHtml(report: unknown): string {
   const config=JSON.parse(readFileSync(new URL("../ranking.config.json",import.meta.url),"utf8"));
   const schedule=JSON.stringify({hour:config.dailyHour,minute:config.dailyMinute,timeZone:config.timeZone}).replaceAll("<","\\u003c");
   const readReference=(path:string)=>{try{return JSON.parse(readFileSync(new URL(path,import.meta.url),"utf8"));}catch{return null;}};
-  const pricingData=JSON.stringify({reference:readReference("../output/rankings/pricing-reference.json"),freight:readReference("../data/sg-freight-rate.json")}).replaceAll("<","\\u003c");
-  const updateNote=config.dailyHour===7 && config.dailyMinute===30?"每天早上七点半刷新数据（北京时间）":`北京时间每天 ${String(config.dailyHour).padStart(2,"0")}:${String(config.dailyMinute).padStart(2,"0")} 开始刷新数据`;
+  const pricingData=JSON.stringify({reference:options.pricingReference ?? readReference("../output/rankings/pricing-reference.json"),freight:readReference("../data/sg-freight-rate.json")}).replaceAll("<","\\u003c");
+  const updateNote=options.staticSite?"线上展示已发布的数据快照；本机更新后需重新发布。":config.dailyHour===7 && config.dailyMinute===30?"每天早上七点半刷新数据（北京时间）":`北京时间每天 ${String(config.dailyHour).padStart(2,"0")}:${String(config.dailyMinute).padStart(2,"0")} 开始刷新数据`;
   const brandAsset=(file:string)=>`data:image/svg+xml;base64,${readFileSync(new URL(`../assets/brand/${file}.svg`,import.meta.url)).toString("base64")}`;
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>远擎电商数据管理 · 商品榜单</title><style>${css}</style></head>
@@ -57,7 +57,7 @@ export function reportHtml(report: unknown): string {
   <section class="dashboard-content" id="daily-analysis" role="tabpanel" aria-labelledby="dashboard-tab-ai" hidden>
     <div class="section-head"><h2>AI 每日分析</h2><span id="ai-status" class="badge"></span></div>
     <p id="ai-meta" class="muted"></p><div id="ai-summary" class="ai-summary"></div>
-    <details><summary>重新生成总结</summary><p>在项目终端运行下方命令，完成后刷新页面。只分析已有数据，不重新采集。</p><code>npm run dashboard -- --force-ai</code><p>本机 Ollama 需保持运行；每日采集结束后也会自动生成。</p></details>
+    ${options.staticSite?"<p class=\"fine\">本页展示随数据发布的 AI 总结，新的总结需在本机生成后重新发布。</p>":"<details><summary>重新生成总结</summary><p>在项目终端运行下方命令，完成后刷新页面。只分析已有数据，不重新采集。</p><code>npm run dashboard -- --force-ai</code><p>本机 Ollama 需保持运行；每日采集结束后也会自动生成。</p></details>"}
     <p class="fine">AI 文本可能出错，请以原始数据为准。建议不代表利润或销量预测。</p>
   </section>
 </section>
@@ -68,8 +68,8 @@ export function reportHtml(report: unknown): string {
   <p id="table-note" class="muted"></p><div class="table-wrap"><table><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div>
   <div id="empty" hidden>没有匹配数据。可调整筛选；观测增量需要对应 7/30 天前的历史基线。</div>
 </section>
-${pricingPanel(String(config.dailyHour).padStart(2,"0")+":"+String(config.dailyMinute).padStart(2,"0"))}
+${pricingPanel(String(config.dailyHour).padStart(2,"0")+":"+String(config.dailyMinute).padStart(2,"0"),options.staticSite)}
 <details class="quality"><summary>数据范围与采集质量</summary><div id="quality"></div><p>榜单保留源站排名；GMV 只保留上下界，不估算中点或销量。类目统计仅覆盖上榜样本，不是全站市场份额。${sellerOnly?"数据仅来自指定卖家中心页面；此页未提供累计销量和期间销量，不从商城详情补充。":"累计已售与观测增量只覆盖可读取的候选商品。"}未知值不等于零。统计窗口以 UTC 为准，采集日以北京时间为准。</p></details>
 <footer><div><p>远擎电商数据管理 · 新加坡 TikTok Shop · 数据仅供参考</p><p>${updateNote}</p></div><span id="footer-date"></span></footer>
-</main></div><script>const report=${data};const dailySchedule=${schedule};const treemap=${treemap.toString()};const calculatePricing=${calculatePricing.toString()};const quoteFreight=${quoteFreight.toString()};const migratePricingDiscount=${migratePricingDiscount.toString()};const pricingData=${pricingData};\n${script}</script></body></html>`;
+</main></div><script>const staticSite=${!!options.staticSite};const report=${data};const dailySchedule=${schedule};const treemap=${treemap.toString()};const calculatePricing=${calculatePricing.toString()};const quoteFreight=${quoteFreight.toString()};const migratePricingDiscount=${migratePricingDiscount.toString()};const pricingData=${pricingData};\n${script}</script></body></html>`;
 }
