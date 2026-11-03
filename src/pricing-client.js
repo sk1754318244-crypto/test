@@ -54,7 +54,7 @@ function initPricing() {
     }
   } catch { $('pricing-storage').textContent='未能读取已保存参数。你可以重新填写，本次计算仍可使用。'; }
   // 每次文档加载都显式重置，避免浏览器恢复表单；仅在用户点击载入时使用模板。
-  applyValues(defaults);$('price-name').value='';$('pricing-research-question').value='';
+  applyValues(defaults);$('price-name').value='';if(!staticSite)$('pricing-research-question').value='';
   templateOptions();invalidate('填好参数，开始试算');delete document.body.dataset.pricingEditing;
   function parametersChanged() {
     document.body.dataset.pricingEditing='true';
@@ -92,7 +92,7 @@ function initPricing() {
   });
   $('pricing-reset').addEventListener('click',()=>{
     fxMode='auto';applyValues(defaults);$('price-name').value='';templateOptions();
-    $('pricing-research-question').value='';$('pricing-research-answer').textContent='';$('pricing-research-sources').replaceChildren();
+    if(!staticSite){$('pricing-research-question').value='';$('pricing-research-answer').textContent='';$('pricing-research-sources').replaceChildren();}
     delete document.body.dataset.pricingEditing;invalidate('填好参数，开始试算');
     $('pricing-template-status').textContent='已清空当前输入，已保存模板保留。';
   });
@@ -138,7 +138,7 @@ function initPricing() {
     if(valid){const link=document.createElement('a');link.href='https://www.chinamoney.com.cn/chinese/bkccpr/';link.textContent=' 中国货币网来源';link.target='_blank';link.rel='noopener noreferrer';info.append(link);}
     info.append(staticSite?' 此为随网站发布的参考中间价；非实时成交或结算汇率。':' 每天 '+String(schedule.hour).padStart(2,'0')+':'+String(schedule.minute).padStart(2,'0')+' 获取最新已发布中间价；非实时成交或结算汇率。');
     if(reference.fx_error)info.append(' 最近获取失败，正在保留上次有效值：'+reference.fx_error);
-    if(valid&&Date.now()-Date.parse(fx.fetched_at)>36*3600000)info.append(' 当前获取记录已超过一天，请检查自动任务。');
+    if(valid&&Date.now()-Date.parse(fx.fetched_at)>36*3600000)info.append(staticSite?' 当前参考值已超过一天，请手动填写最新结算汇率。':' 当前获取记录已超过一天，请检查自动任务。');
     if(fxMode==='manual')info.append(' 当前使用你手动填写的结算汇率。');
   }
   function drawFreight() {
@@ -146,7 +146,7 @@ function initPricing() {
     if(!card){info.textContent='尚无已核对官方价卡，无法计算头程。';$('price-firstLegShipping').value='';$('pricing-freight-quote').textContent='缺少官方价卡，暂不能试算售价。';return;}
     info.append(card.route+' · '+card.service+'；文件版本 '+card.version+'，新加坡页标注生效日 '+card.sheet_effective_date+'。'+card.first_weight_g+'g 起价 S$'+card.first_price+'，每续 '+card.step_g+'g 加 S$'+card.step_price+'。');
     const a=document.createElement('a');a.href=card.source_url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=' 查看官方来源';info.append(a);
-    const file=document.createElement('a');file.href=card.source_file;file.textContent=' 下载原价卡';file.setAttribute('download','');info.append(file);
+    if(!staticSite){const file=document.createElement('a');file.href=card.source_file;file.textContent=' 下载原价卡';file.setAttribute('download','');info.append(file);}
     info.append(' '+card.note);
     const rawWeight=$('price-weight').value,weight=Number(rawWeight);
     const quote=quoteFreight(card,weight),head=$('price-firstLegShipping'),label=$('pricing-head-label');
