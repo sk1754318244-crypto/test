@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2880" height="320" viewBox="0 0 2880 320" role="img" aria-labelledby="title">
+ <title id="title">远擎品牌顶部背景</title>
+ <defs>
+  <linearGradient id="base" x1="0" y1="0" x2="1" y2=".15"><stop stop-color="#FBFAFF"/><stop offset=".56" stop-color="#F6F5FD"/><stop offset="1" stop-color="#ECEAF9"/></linearGradient>
+  <linearGradient id="ribbon" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#443EAA" stop-opacity=".12"/><stop offset="1" stop-color="#9391D9" stop-opacity=".23"/></linearGradient>
+ </defs>
+ <rect width="2880" height="320" fill="url(#base)"/>
+ <g transform="translate(2240 -108) rotate(13 200 200)">
+  <rect x="0" y="0" width="350" height="350" rx="65" fill="none" stroke="url(#ribbon)" stroke-width="70"/>
+  <rect x="222" y="181" width="250" height="250" rx="49" fill="none" stroke="#9391D9" stroke-opacity=".18" stroke-width="50"/>
+ </g>
+ <g fill="none" stroke="#443EAA" stroke-opacity=".12" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+  <path d="m2050 259 100-34 91 17 112-89 88 18 94-48 128 20"/>
+ </g>
+ <g fill="#F4F2FC" stroke="#9391D9" stroke-width="3" stroke-opacity=".7">
+  <circle cx="2150" cy="225" r="7"/><circle cx="2353" cy="153" r="7"/><circle cx="2535" cy="123" r="7"/>
+ </g>
+</svg>

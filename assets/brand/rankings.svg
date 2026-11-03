@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title"><title id="title">商品榜单</title>
+    <g stroke="#443EAA" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 70a8 8 0 0 1 8-8h22v46H20Z" fill="#9391D9" fill-opacity=".42"/>
+      <path d="M78 80h22a8 8 0 0 1 8 8v20H78Z" fill="#9391D9" fill-opacity=".2"/>
+      <path d="M50 60a8 8 0 0 1 8-8h12a8 8 0 0 1 8 8v48H50Z" fill="#443EAA"/>
+      <path d="m64 15 4.7 9.5 10.5 1.5-7.6 7.4 1.8 10.4-9.4-4.9-9.4 4.9 1.8-10.4-7.6-7.4 10.5-1.5Z" fill="#9391D9" fill-opacity=".32"/>
+    </g>
+    <path d="M64 66v12" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+  </svg>

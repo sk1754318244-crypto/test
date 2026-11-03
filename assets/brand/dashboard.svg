@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title"><title id="title">数据大盘</title>
+    <rect x="18" y="22" width="92" height="86" rx="15" fill="#9391D9" fill-opacity=".09"/>
+    <path d="M33 22h62a15 15 0 0 1 15 15v9H18v-9a15 15 0 0 1 15-15Z" fill="#9391D9" fill-opacity=".2"/>
+    <g fill="none" stroke="#443EAA" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="18" y="22" width="92" height="86" rx="15"/>
+      <path d="M18 46h92M31 34h16"/>
+    </g>
+    <circle cx="94" cy="34" r="3" fill="#9391D9"/>
+    <rect x="32" y="78" width="14" height="16" rx="4" fill="#9391D9"/>
+    <rect x="57" y="67" width="14" height="27" rx="4" fill="#9391D9"/>
+    <rect x="82" y="56" width="14" height="38" rx="4" fill="#443EAA"/>
+  </svg>

@@ -1,0 +1,204 @@
+// 成本只在本地计算；联网搜索仅提交用户填写的公开物流问题。
+function initPricing() {
+  const form = $('pricing-form');
+  const fields = [...form.querySelectorAll('[name]')].map(el => el.name);
+  const storageKey = 'sg-daily-pricing-v1';
+  let templates = [], lastResult = null;
+  let reference=pricingData.reference||{},fxMode='auto';
+  const card=pricingData.freight;
+  // 仅保存只读报价对应的重量，不恢复当前重量，也不信任缓存中的任何金额。
+  const freightReferenceKey='sg-daily-official-freight-reference-v1';
+  let lastQuoteWeight=null;
+  try{const saved=JSON.parse(localStorage.getItem(freightReferenceKey)||'null');if(card && saved?.route===card.route && saved.service===card.service && typeof saved.weight_g==='number' && quoteFreight(card,saved.weight_g))lastQuoteWeight=saved.weight_g;}catch{}
+  const defaults = {purchase:'',purchaseCurrency:'CNY',exchangeRate:'',lastLegShipping:'',lastLegCurrency:'CNY',otherCost:'',weight:'',profitMode:'margin',target:'',discount:'',commissionRate:'',transactionRate:'',withdrawalRate:'',affiliateRate:'',campaignRate:''};
+  const values = () => Object.fromEntries(fields.map(key => [key, $('price-'+key).value]));
+  const normalize = raw => Object.fromEntries(fields.map(key => [key, typeof raw?.[key] === 'string' || typeof raw?.[key] === 'number' ? String(raw[key]).slice(0,80) : defaults[key]]));
+  function store() {
+    try {
+      localStorage.setItem(storageKey,JSON.stringify({version:4,templates}));
+      $('pricing-storage').textContent='模板已保存在当前浏览器；刷新会清空输入，需要时手动载入模板。不会上传数据。';
+      return true;
+    } catch {
+      $('pricing-storage').textContent='当前浏览器无法保存模板；本次计算仍可使用，刷新会清空输入。';
+      return false;
+    }
+  }
+  function modeNote() {
+    $('pricing-mode-note').textContent=$('price-profitMode').value==='margin'
+      ? '售价利润率 = 单件利润 ÷ 折后成交价。比例费用统一按折后成交价计算。'
+      : '成本加价率 = 单件利润 ÷ 固定成本（采购 + 头程 + 尾程 + 其他）。比例费用另行扣除。';
+  }
+  function invalidate(message='参数已修改，请重新计算。') {
+    lastResult=null;$('pricing-result').hidden=true;$('pricing-result-empty').hidden=false;
+    $('pricing-result-empty').querySelector('h3').textContent=message;
+    $('pricing-error').hidden=true;
+    form.querySelectorAll('[aria-invalid]').forEach(el=>el.removeAttribute('aria-invalid'));
+  }
+  function applyValues(raw) {
+    const clean=normalize(raw);
+    for (const key of fields) $('price-'+key).value=clean[key];
+    modeNote();invalidate();showReference();drawFreight();
+  }
+  function templateOptions(selected='') {
+    const select=$('pricing-template');select.replaceChildren(new Option('选择模板',''));
+    for (const template of templates) select.add(new Option(template.name,template.id));
+    select.value=selected;
+    $('pricing-load').disabled=!select.value;$('pricing-delete').disabled=!select.value;
+  }
+  try {
+    const saved=JSON.parse(localStorage.getItem(storageKey)||'null');
+    if ([1,2,3,4].includes(saved?.version)) {
+      templates=(Array.isArray(saved.templates)?saved.templates:[]).filter(t=>t && typeof t.id==='string' && typeof t.name==='string' && t.values && typeof t.values==='object').slice(0,100).map(t=>({id:t.id.slice(0,100),name:t.name.slice(0,64),values:normalize(migratePricingDiscount(t.values,saved.version)),fxMode:t.fxMode==='manual'?'manual':'auto'}));
+      if(saved.version===1)$('pricing-template-status').textContent='旧版物流合计不能自动拆成头程与尾程，请重新填写；原价外税与计费基数设置已移除。';
+      if(saved.version<4||saved.draft)store();
+    }
+  } catch { $('pricing-storage').textContent='未能读取已保存参数。你可以重新填写，本次计算仍可使用。'; }
+  // 每次文档加载都显式重置，避免浏览器恢复表单；仅在用户点击载入时使用模板。
+  applyValues(defaults);$('price-name').value='';$('pricing-research-question').value='';
+  templateOptions();invalidate('填好参数，开始试算');delete document.body.dataset.pricingEditing;
+  function parametersChanged() {
+    document.body.dataset.pricingEditing='true';
+    const current=values();
+    // 某些浏览器在提交后才发出失焦 change；相同输入不能把刚生成的结果作废。
+    if (!lastResult || fields.some(key=>String(lastResult.input[key])!==current[key])) invalidate();
+    modeNote();drawFreight();
+  }
+  form.addEventListener('input',event=>{
+    if (event.target.name) parametersChanged();
+    else if (event.target.id==='price-name') document.body.dataset.pricingEditing='true';
+  });
+  form.addEventListener('change',event=>{if(event.target.name)parametersChanged();});
+  $('pricing-template').addEventListener('change',()=>{ $('pricing-load').disabled=!$('pricing-template').value;$('pricing-delete').disabled=!$('pricing-template').value; });
+  $('pricing-save').addEventListener('click',()=>{
+    const name=$('price-name').value.trim();
+    if (!name) { $('pricing-template-status').textContent='请先填写模板名称。';$('price-name').focus();return; }
+    const existing=templates.find(t=>t.name===name);
+    if (!existing && templates.length>=100) { $('pricing-template-status').textContent='最多保存 100 套模板，请先删除不需要的模板。';return; }
+    const template={id:existing?.id || (typeof crypto.randomUUID==='function'?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2)),name,values:values(),fxMode};
+    if (existing) templates=templates.map(t=>t.id===existing.id?template:t);else templates.push(template);
+    const saved=store();templateOptions(template.id);
+    $('pricing-template-status').textContent=saved?(existing?'已更新模板：':'已保存模板：')+name:'未保存到浏览器，请检查本地存储权限。';
+  });
+  $('pricing-load').addEventListener('click',()=>{
+    const template=templates.find(t=>t.id===$('pricing-template').value);if(!template)return;
+    fxMode=template.fxMode==='manual'?'manual':'auto';applyValues(template.values);$('price-name').value=template.name;store();
+    document.body.dataset.pricingEditing='true';
+    $('pricing-template-status').textContent='已载入：'+template.name+'。头程已按当前官方价卡重新计算，旧模板头程值不参与定价；尾程请核对实际金额。';
+  });
+  $('pricing-delete').addEventListener('click',()=>{
+    const template=templates.find(t=>t.id===$('pricing-template').value);if(!template)return;
+    templates=templates.filter(t=>t.id!==template.id);const saved=store();templateOptions();
+    $('pricing-template-status').textContent=saved?'已删除模板：'+template.name+'。当前输入保留。':'模板删除未保存，刷新后可能恢复。';
+  });
+  $('pricing-reset').addEventListener('click',()=>{
+    fxMode='auto';applyValues(defaults);$('price-name').value='';templateOptions();
+    $('pricing-research-question').value='';$('pricing-research-answer').textContent='';$('pricing-research-sources').replaceChildren();
+    delete document.body.dataset.pricingEditing;invalidate('填好参数，开始试算');
+    $('pricing-template-status').textContent='已清空当前输入，已保存模板保留。';
+  });
+  const amount=x=>Number(x).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const row=(label,value,fx)=>'<tr><th scope="row">'+esc(label)+'</th><td>'+amount(value)+'</td><td>'+amount(value/fx)+'</td></tr>';
+  form.addEventListener('submit',event=>{
+    event.preventDefault();document.body.dataset.pricingEditing='true';invalidate();
+    drawFreight();
+    const result=calculatePricing(values(),card);
+    if (!result.ok) {
+      $('pricing-error').textContent=result.errors.map(e=>e.message).join(' ');$('pricing-error').hidden=false;
+      $('pricing-result-empty').querySelector('h3').textContent='请补齐或调整参数';
+      for (const error of result.errors) $('price-'+error.field)?.setAttribute('aria-invalid','true');
+      $('price-'+result.errors[0].field)?.focus();return;
+    }
+    lastResult=result;const fx=result.exchangeRate;
+    $('pricing-result-empty').hidden=true;$('pricing-result').hidden=false;
+    $('pricing-main-price').textContent='S$ '+amount(result.listPrice);
+    $('pricing-main-cny').textContent='约 ¥ '+amount(result.listPrice/fx)+' CNY';
+    $('pricing-totals').innerHTML=[['折后成交价',result.salePrice],['单件利润',result.profit],['保本成交价',result.breakEvenPrice]].map(([label,value])=>row(label,value,fx)).join('');
+    $('pricing-costs').innerHTML=[['产品采购成本',result.purchase],['头程运费',result.firstLegShipping],['尾程运费',result.lastLegShipping],['每件其他成本',result.other],...result.fees.map(f=>[f.label,f.amount]),['比例费用小计',result.feeTotal]].map(([label,value])=>row(label,value,fx)).join('');
+    $('pricing-ratios').textContent='实际售价利润率 '+amount(result.margin)+'% · 成本加价率 '+amount(result.markup)+'%。'+(result.weight?'包裹重量 '+num(result.weight)+' g。':'')+'费用统一按折后成交价计提。';
+  });
+  $('pricing-export').addEventListener('click',()=>{
+    if(!lastResult)return;
+    const r=lastResult,fx=r.exchangeRate;
+    const rows=[['项目','SGD','CNY'],...[
+      ['建议标价（折扣前）',r.listPrice],['折后成交价',r.salePrice],['单件利润',r.profit],['保本成交价',r.breakEvenPrice],
+      ['采购成本',r.purchase],['头程运费',r.firstLegShipping],['尾程运费',r.lastLegShipping],['其他成本',r.other],...r.fees.map(f=>[f.label,f.amount]),['比例费用小计',r.feeTotal]
+    ].map(([label,value])=>[label,Number(value).toFixed(2),(Number(value)/fx).toFixed(2)]),[],['输入参数','值'],['模板名称',$('price-name').value],...Object.entries(r.input).map(([key,value])=>[key==='discount'?'折扣（%）':key,value]),['汇率模式',fxMode],['参考汇率来源日期',fxMode==='auto'?reference.fx?.rate_date||'未知':'手动'],[],['说明','费用按折后成交价计提，不额外加价外税。不代表平台结算价。']];
+    download('SG-pricing-'+localDay()+'.csv','\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+  });
+  function showReference() {
+    $('pricing-fx-mode').value=fxMode;$('price-exchangeRate').readOnly=fxMode==='auto';
+    const fx=reference.fx;
+    const valid=fx?.base==='CNY'&&fx?.quote==='SGD'&&Number.isFinite(fx.rate)&&fx.rate>0&&fx.rate<1;
+    if(fxMode==='auto') {
+      const next=valid?Number(fx.rate).toFixed(8):'';
+      if($('price-exchangeRate').value!==next){$('price-exchangeRate').value=next;invalidate('汇率已更新，请重新计算。');}
+    }
+    const info=$('pricing-fx-info');info.replaceChildren();
+    info.append(valid?'1 CNY = '+Number(fx.rate).toFixed(6)+' SGD；1 SGD = '+Number(fx.inverse).toFixed(4)+' CNY。源日期 '+fx.rate_date+'，获取于 '+new Date(fx.fetched_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+'。':'暂无有效参考汇率，可切换手动填写。');
+    if(valid){const link=document.createElement('a');link.href='https://www.chinamoney.com.cn/chinese/bkccpr/';link.textContent=' 中国货币网来源';link.target='_blank';link.rel='noopener noreferrer';info.append(link);}
+    info.append(' 每天 '+String(schedule.hour).padStart(2,'0')+':'+String(schedule.minute).padStart(2,'0')+' 获取最新已发布中间价；非实时成交或结算汇率。');
+    if(reference.fx_error)info.append(' 最近获取失败，正在保留上次有效值：'+reference.fx_error);
+    if(valid&&Date.now()-Date.parse(fx.fetched_at)>36*3600000)info.append(' 当前获取记录已超过一天，请检查自动任务。');
+    if(fxMode==='manual')info.append(' 当前使用你手动填写的结算汇率。');
+  }
+  function drawFreight() {
+    const info=$('pricing-freight-info');info.replaceChildren();
+    if(!card){info.textContent='尚无已核对官方价卡，无法计算头程。';$('price-firstLegShipping').value='';$('pricing-freight-quote').textContent='缺少官方价卡，暂不能试算售价。';return;}
+    info.append(card.route+' · '+card.service+'；文件版本 '+card.version+'，新加坡页标注生效日 '+card.sheet_effective_date+'。'+card.first_weight_g+'g 起价 S$'+card.first_price+'，每续 '+card.step_g+'g 加 S$'+card.step_price+'。');
+    const a=document.createElement('a');a.href=card.source_url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=' 查看官方来源';info.append(a);
+    const file=document.createElement('a');file.href=card.source_file;file.textContent=' 下载原价卡';file.setAttribute('download','');info.append(file);
+    info.append(' '+card.note);
+    const rawWeight=$('price-weight').value,weight=Number(rawWeight);
+    const quote=quoteFreight(card,weight),head=$('price-firstLegShipping'),label=$('pricing-head-label');
+    if(quote&&quote.currency==='SGD') {
+      head.value=quote.amount.toFixed(2);label.textContent='头程运费（官方价卡 · 自动计算）';
+      $('pricing-freight-quote').textContent='当前重量参考头程：S$ '+quote.amount.toFixed(2)+'（计费重 '+quote.billed_weight_g+'g，文件版本 '+quote.version+'）。';
+      if(lastQuoteWeight!==weight){lastQuoteWeight=weight;try{localStorage.setItem(freightReferenceKey,JSON.stringify({route:card.route,service:card.service,weight_g:weight}));}catch{}}
+    } else if(rawWeight==='') {
+      const previous=lastQuoteWeight!=null?quoteFreight(card,lastQuoteWeight):null;
+      if(previous){
+        head.value=previous.amount.toFixed(2);label.textContent='头程运费（上次 '+lastQuoteWeight+'g 报价 · 只读）';
+        $('pricing-freight-quote').textContent='上次 '+lastQuoteWeight+'g 的官方头程参考：S$ '+previous.amount.toFixed(2)+'（按当前文件版本 '+card.version+' 计算）。当前重量未填写，此金额仅供查看，不能直接用于本次售价试算。';
+      }else{
+        head.value='首重 '+card.first_weight_g+'g：'+card.first_price+'；续重 '+card.step_g+'g：'+card.step_price;
+        label.textContent='头程运费（官方计费标准 · 只读）';
+        $('pricing-freight-quote').textContent='官方计费标准保留显示；请填写当前包裹重量，自动计算对应头程金额。';
+      }
+    }else{
+      head.value='重量不在价卡范围内';label.textContent='头程运费（官方价卡 · 自动计算）';
+      $('pricing-freight-quote').textContent='请填写大于 0 且不超过 '+card.max_weight_g+'g 的当前重量，不能使用上次报价替代。';
+    }
+  }
+  $('pricing-fx-mode').addEventListener('change',()=>{const next=$('pricing-fx-mode').value;if(next===fxMode)return;fxMode=next;document.body.dataset.pricingEditing='true';showReference();invalidate();});
+  async function refreshReference(){
+    if(!['http:','https:'].includes(location.protocol))return;
+    try {const response=await fetch(new URL('pricing-reference.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(5000)});if(response.ok){reference=await response.json();showReference();}}catch{}
+  }
+  refreshReference();setInterval(refreshReference,60000);
+  let researchPolling=false;
+  function showResearch(job){
+    $('pricing-research-status').textContent=job.step+(job.error?'：'+job.error:'');
+    $('pricing-research-start').disabled=job.status==='running';
+    if(job.status!=='ok')return;
+    const question=$('pricing-research-question').value;
+    if(question && job.question && job.question!==question){$('pricing-research-status').textContent='已保存上次检索，请点击按钮分析当前问题。';return;}
+    if(!question && job.question)$('pricing-research-status').textContent='上次联网解读：'+job.question;
+    $('pricing-research-answer').textContent=job.result.summary+'\n\n'+job.result.notes.join('\n');
+    const sources=$('pricing-research-sources');sources.replaceChildren();
+    sources.append('联网检索于 '+new Date(job.result.searched_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+'；本机模型 '+job.result.model+'。');
+    for(const source of job.result.sources){try{const u=new URL(source.url);if(u.protocol!=='https:'||!['seller.tiktokglobalshop.com','seller.tiktokshopglobalselling.com','seller-sg.tiktok.com'].includes(u.hostname))continue;const link=document.createElement('a');link.href=u.href;link.textContent=source.title;link.target='_blank';link.rel='noopener noreferrer';sources.append(link);}catch{}}
+  }
+  async function pollResearch(){
+    if(researchPolling)return;researchPolling=true;
+    try{const response=await fetch('/api/freight-research',{cache:'no-store',signal:AbortSignal.timeout(5000)});const job=await response.json();showResearch(job);if(job.status==='running')setTimeout(pollResearch,3000);}catch{$('pricing-research-status').textContent='本地网页服务暂不可连接，请确认 npm run web 正在运行。';$('pricing-research-start').disabled=false;}finally{researchPolling=false;}
+  }
+  $('pricing-research-start').addEventListener('click',async()=>{
+    $('pricing-research-answer').textContent='';$('pricing-research-sources').replaceChildren();
+    if(!['http:','https:'].includes(location.protocol)){$('pricing-research-status').textContent='联网解读请使用本机网页 http://127.0.0.1:8765/latest.html#pricing；离线文件仍可计算。';return;}
+    $('pricing-research-start').disabled=true;$('pricing-research-status').textContent='正在发起联网检索…';
+    try {const response=await fetch('/api/freight-research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:$('pricing-research-question').value}),signal:AbortSignal.timeout(5000)});const job=await response.json();if(!response.ok&&response.status!==409)throw new Error(job.error||'服务不可用');showResearch(job);setTimeout(pollResearch,1000);}catch(error){$('pricing-research-start').disabled=false;$('pricing-research-status').textContent='未启动联网解读：'+error.message+'。请确认 npm run web 正在运行。';}
+  });
+  $('pricing-research-question').addEventListener('input',()=>{document.body.dataset.pricingEditing='true';$('pricing-research-answer').textContent='';$('pricing-research-sources').replaceChildren();$('pricing-research-status').textContent='问题已修改，请重新联网检索。';});
+  if(['http:','https:'].includes(location.protocol))pollResearch();
+}
+initPricing();

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title"><title id="title">定价计算器</title>
+    <rect x="27" y="16" width="74" height="96" rx="15" fill="#9391D9" fill-opacity=".09" stroke="#443EAA" stroke-width="6"/>
+    <rect x="39" y="29" width="50" height="24" rx="6" fill="#9391D9" fill-opacity=".36"/>
+    <path d="M74 41h5" fill="none" stroke="#443EAA" stroke-width="6" stroke-linecap="round"/>
+    <g fill="none" stroke="#443EAA" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M42 72h12M48 66v12M76 72h10M43 92l10 10M53 92l-10 10"/>
+    </g>
+    <rect x="69" y="86" width="24" height="22" rx="7" fill="#443EAA"/>
+    <path d="M76 94h10M76 101h10" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+  </svg>

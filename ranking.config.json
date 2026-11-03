@@ -1,0 +1,16 @@
+{
+  "market": "SG",
+  "dataSource": "seller_center_only",
+  "limit": 200,
+  "periods": [
+    7,
+    30
+  ],
+  "pageDelayMs": 3000,
+  "detailDelayMs": 15000,
+  "collectCategories": true,
+  "collectCumulativeSales": false,
+  "dailyHour": 7,
+  "dailyMinute": 30,
+  "timeZone": "Asia/Shanghai"
+}

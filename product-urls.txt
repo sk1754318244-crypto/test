@@ -1,0 +1,3 @@
+# 每行放一个 TikTok Shop 商品链接，支持 App 分享的 HTTPS 短链接。
+# 先添加 1 个你能正常打开、且确认配送地区为新加坡的商品链接。
+https://vt.tiktok.com/ZS9y9S8WdXJNJ-x7aya/

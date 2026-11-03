@@ -1,0 +1,18 @@
+{
+  "version": "2026-10-30",
+  "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN",
+  "source_file": "reference-sources/tiktok-sg-20261030.xlsx",
+  "sha256": "a5a44e482ce807e66cd4e04e170a3d92b8b467056dec1f2212bec7c574b37699",
+  "source_sheet": "价卡!A14:K14 / 新加坡!B9:H3009",
+  "sheet_effective_date": "2025-03-12",
+  "currency": "SGD",
+  "route": "中国大陆直邮 → 新加坡全境",
+  "service": "Standard",
+  "first_weight_g": 40.0,
+  "first_price": 0.98,
+  "step_g": 10,
+  "step_price": 0.15,
+  "max_weight_g": 30000,
+  "checked_at": "2026-11-02T03:32:56.074961+00:00",
+  "note": "头程对应原表跨境物流成本（藏价），按实重、每10g进位。文件版本与新加坡页生效日期分别列出；并非实时结算价。表内买家运费为零，不代表商家尾程成本为零。报价不含表内注明的SST，特殊品类、超规品与实际账单仍需核对。"
+}

@@ -1,0 +1,5 @@
+node_modules/
+output/
+.browser-profile/
+*.tsbuildinfo
+.env.local

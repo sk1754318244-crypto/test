@@ -1,0 +1,33 @@
+{
+  "name": "tiktok-shop-sg-collector",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env.local src/crawl.ts",
+    "sunbrowser": "node --env-file-if-exists=.env.local src/crawl.ts --sunbrowser",
+    "current": "node --env-file-if-exists=.env.local src/crawl.ts --sunbrowser --current",
+    "browsers": "node --env-file-if-exists=.env.local src/browser.ts",
+    "daily": "node --env-file-if-exists=.env.local src/daily-run.ts",
+    "web": "node --env-file-if-exists=.env.local src/server.ts",
+    "pricing:refresh": "node --env-file-if-exists=.env.local src/pricing-refresh.ts",
+    "dashboard": "node --env-file-if-exists=.env.local src/dashboard.ts",
+    "schedule:install": "node src/schedule.ts install",
+    "schedule:status": "node src/schedule.ts status",
+    "schedule:remove": "node src/schedule.ts remove",
+    "check": "tsc --noEmit",
+    "test": "node --test src/*.test.ts"
+  },
+  "dependencies": {
+    "jsqr": "^1.4.0",
+    "playwright": "^1.64.1",
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/pngjs": "^6.0.5",
+    "typescript": "^7.0.2"
+  }
+}

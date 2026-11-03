@@ -1,0 +1,63 @@
+/* 定价栏目沿用同一设计系统，不引入新配色或主题。 */
+/* 保留共用页头及周期工具栏的占位，切换栏目不改变导航和内容起点。 */
+body[data-section="pricing"] #overview { visibility: hidden; pointer-events: none; }
+body[data-section="pricing"] .quality { display: none; }
+.pricing-intro { margin-top: 12px; }
+.pricing-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); gap: 20px; align-items: start; }
+.pricing-parameters { min-width: 0; }
+.pricing-parameters fieldset { border: 0; margin: 24px 0 0; padding: 0; min-width: 0; }
+.pricing-parameters legend { width: 100%; padding: 8px 0; margin-bottom: 16px; border-bottom: 1px solid var(--line); font-size: 16px; font-weight: 600; }
+.pricing-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px 20px; }
+.pricing-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.pricing-field>span:first-child { color: var(--muted); font-size: 13px; }
+.pricing-field input, .pricing-field select { width: 100%; min-width: 0; }
+.pricing-input { display: flex; border: 1px solid #D8D5EA; border-radius: var(--control-radius); overflow: visible; align-items: center; }
+.pricing-input input { border: 0; background: transparent; flex: 1; width: 0; }
+.pricing-input>span, .pricing-input>select { width: auto; padding: 8px 10px; color: var(--muted); font-size: 13px; flex-shrink: 0; }
+.pricing-input>select { border: 0; border-left: 1px solid var(--line); border-radius: 0; }
+.pricing-parameters .fine { margin-top: 10px; }
+.pricing-template-bar { display: flex; align-items: end; gap: 8px; margin: 20px 0 16px; }
+.pricing-template-bar label { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 6px; font-size: 13px; color: var(--muted); }
+.pricing-template-bar select { min-width: 0; width: 100%; }
+.pricing-template-bar button { white-space: nowrap; }
+.pricing-fees { margin-top: 16px; }
+.pricing-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.pricing-results { align-self: start; }
+.pricing-empty { padding: 40px 0; color: var(--muted); }
+.pricing-empty h3 { font-size: 16px; color: var(--ink); margin-bottom: 8px; }
+.pricing-hero { background: var(--soft); color: var(--accent); padding: 20px; margin: 20px 0; border-radius: var(--radius); }
+.pricing-hero>span { display: block; font-size: 13px; }
+.pricing-hero strong { display: block; font-size: 32px; line-height: 1.5; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pricing-summary { font-size: 13px; table-layout: fixed; }
+.pricing-summary caption { text-align: left; font-size: 14px; font-weight: 600; padding: 12px 0 8px; }
+.pricing-summary td, .pricing-summary th { padding: 9px 6px; position: static; min-width: 0; max-width: none; overflow-wrap: anywhere; }
+.pricing-summary td { text-align: right; font-variant-numeric: tabular-nums; }
+.pricing-summary th { font-weight: 400; width: 46%; white-space: normal; }
+.pricing-summary thead th { width: 27%; text-align: right; }
+.pricing-summary thead th:first-child { width: 46%; text-align: left; }
+.pricing-summary tbody th { background: transparent; }
+.pricing-ratios { font-size: 13px; color: var(--muted); margin: 18px 0 14px; }
+.pricing-error { background: var(--soft); border: 1px solid var(--accent); color: var(--accent); padding: 12px; margin-top: 16px; }
+.pricing-parameters [aria-invalid=true] { outline: 2px solid var(--accent); outline-offset: -2px; }
+button:disabled { opacity: .5; cursor: default; }
+.pricing-reference-controls, .freight-reference, .freight-research { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.pricing-reference-controls label { font-size: 13px; color: var(--muted); }
+.freight-reference h3, .freight-research h3 { font-size: 15px; }
+.freight-quote { margin: 12px 0; color: var(--accent); font-weight: 600; }
+.freight-research .pricing-field { margin: 14px 0; }
+.freight-research button { white-space: normal; }
+#pricing-research-answer { margin-top: 16px; }
+#pricing-research-sources { font-size: 12px; overflow-wrap: anywhere; }
+#pricing-research-sources a { display: block; margin-top: 10px; }
+input:read-only { background: var(--soft); }
+@media(max-width:1100px) {
+  .pricing-layout { grid-template-columns: minmax(0,1.3fr) minmax(320px,1fr); }
+  .pricing-grid { grid-template-columns: minmax(0,1fr); gap: 14px; }
+}
+@media(max-width:760px) {
+  .pricing-layout { grid-template-columns: minmax(0,1fr); }
+  .pricing-results { position: static; }
+  .pricing-template-bar { flex-wrap: wrap; }
+  .pricing-template-bar label { flex-basis: 100%; }
+  .pricing-actions button { flex: 1; }
+}
