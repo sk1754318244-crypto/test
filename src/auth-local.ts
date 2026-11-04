@@ -20,5 +20,6 @@ export function localAuth(){
  const path=new URL('auth.sqlite',root),db=new DatabaseSync(path);chmodSync(path,0o600);
  db.exec('PRAGMA foreign_keys=ON');db.exec(AUTH_SCHEMA);
  const seed=new URL('auth-import.sql',root);if(existsSync(seed))db.exec(readFileSync(seed,'utf8'));
+ const adminSeed=new URL('auth-admin-import.sql',root);if(existsSync(adminSeed))db.exec(readFileSync(adminSeed,'utf8'));
  return sqliteAuth(db);
 }

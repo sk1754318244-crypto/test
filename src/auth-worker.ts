@@ -10,6 +10,8 @@ export interface AuthDatabase {
 }
 export interface AuthEnv { LOCAL_DEV?:boolean|string; AUTH_DB?:AuthDatabase; ASSETS:{fetch(request:Request):Promise<Response>}; }
 const SESSION_SECONDS=12*60*60, COOKIE='__Host-yq_session';
+// Chrome 的持久 Cookie 最长 400 天；管理员每次回访时检查并按日续期。
+const ADMIN_SESSION_SECONDS=400*24*60*60, ADMIN_RENEW_AFTER=24*60*60;
 const encoder=new TextEncoder();
 export const hex=(bytes:ArrayBuffer|Uint8Array)=>Array.from(new Uint8Array(bytes instanceof Uint8Array?bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength):bytes),b=>b.toString(16).padStart(2,'0')).join('');
 export async function passwordHash(password:string,salt:string,iterations=100000){
@@ -37,7 +39,14 @@ function cookieValue(request:Request,local=false){
 const cookie=(value:string,maxAge:number,local=false)=>`${local?'yq_local_session':COOKIE}=${value}; Path=/; HttpOnly; ${local?'':'Secure; '}SameSite=Strict; Max-Age=${maxAge}`;
 async function session(request:Request,db:AuthDatabase,now:number,local=false){
  const token=cookieValue(request,local);if(!token)return null;
- return db.prepare('SELECT s.username FROM auth_sessions s JOIN auth_users u ON u.username=s.username WHERE s.token_hash=? AND s.expires_at>? AND u.enabled=1').bind(await tokenHash(token),now).first<{username:string}>();
+ const hash=await tokenHash(token);
+ // 长期会话必须始终关联有效管理员身份；移除管理员身份后不能退回普通会话继续访问。
+ return db.prepare(`SELECT s.username,s.expires_at,0 AS is_admin FROM auth_sessions s JOIN auth_users u ON u.username=s.username WHERE s.token_hash=? AND s.expires_at>? AND u.enabled=1
+ UNION ALL SELECT s.username,s.expires_at,1 AS is_admin FROM auth_admin_sessions s JOIN auth_users u ON u.username=s.username JOIN auth_admins a ON a.username=s.username WHERE s.token_hash=? AND s.expires_at>? AND u.enabled=1`).bind(hash,now,hash,now).first<{username:string;expires_at:number;is_admin:number}>();
+}
+async function revokeSession(db:AuthDatabase,token:string){
+ const hash=await tokenHash(token);
+ await db.batch([db.prepare('DELETE FROM auth_sessions WHERE token_hash=?').bind(hash),db.prepare('DELETE FROM auth_admin_sessions WHERE token_hash=?').bind(hash)]);
 }
 async function limited(db:AuthDatabase,username:string,ip:string,now:number){
  const slot=Math.floor(now/900),expires=(slot+1)*900;
@@ -63,27 +72,30 @@ export async function authGate(request:Request,env:AuthEnv):Promise<Response|nul
   if(request.method!=='POST')return json(405,{error:'请求方式不支持。'},{Allow:'POST'});
   if(request.headers.get('origin')!==url.origin)return json(403,{error:'请从本站登录页面发起请求。'});
   if(path==='/api/auth/logout'){
-   const token=cookieValue(request,local);if(token)await db.prepare('DELETE FROM auth_sessions WHERE token_hash=?').bind(await tokenHash(token)).run();
+   const token=cookieValue(request,local);if(token)await revokeSession(db,token);
    return json(200,{ok:true},{'Set-Cookie':cookie('',0,local)});
   }
   const input=await readLogin(request);
-  if(!input || typeof input.username!=='string' || typeof input.password!=='string' || input.password.length>128 || input.password.length<1 || !/^yq_[a-z2-9]{12}$/.test(input.username.trim()))return json(400,{error:'请填写有效的账号和密码。'});
+  if(!input || typeof input.username!=='string' || typeof input.password!=='string' || input.password.length>128 || input.password.length<1 || !/^yq_(?:admin_)?[a-z2-9]{12}$/.test(input.username.trim()))return json(400,{error:'请填写有效的账号和密码。'});
   const username=input.username.trim();
   if(await limited(db,username,request.headers.get('CF-Connecting-IP') || 'local',now))return json(429,{error:'尝试次数较多，请在 15 分钟后重试。'},{'Retry-After':'900'});
-  const user=await db.prepare('SELECT username,salt,password_hash,iterations,enabled FROM auth_users WHERE username=?').bind(username).first<{username:string;salt:string;password_hash:string;iterations:number;enabled:number}>();
+  const user=await db.prepare('SELECT u.username,u.salt,u.password_hash,u.iterations,u.enabled,CASE WHEN a.username IS NOT NULL THEN 1 ELSE 0 END AS is_admin FROM auth_users u LEFT JOIN auth_admins a ON a.username=u.username WHERE u.username=?').bind(username).first<{username:string;salt:string;password_hash:string;iterations:number;enabled:number;is_admin:number}>();
   const computed=await passwordHash(input.password,user?.salt || '0'.repeat(32),100000);
   const expected=user?.password_hash || '0'.repeat(64);
   let difference=computed.length^expected.length;for(let i=0;i<64;i++)difference|=(computed.charCodeAt(i)||0)^(expected.charCodeAt(i)||0);
   if(!user || user.enabled!==1 || user.iterations!==100000 || difference!==0)return json(401,{error:'账号或密码不正确。'});
   // 登录轮换 token，并移除当前浏览器旧 token。服务器只保存 token 的 SHA-256 摘要。
-  const previous=cookieValue(request,local);if(previous)await db.prepare('DELETE FROM auth_sessions WHERE token_hash=?').bind(await tokenHash(previous)).run();
+  const previous=cookieValue(request,local);if(previous)await revokeSession(db,previous);
   const token=hex(crypto.getRandomValues(new Uint8Array(32)));
+  const admin=user.is_admin===1,seconds=admin?ADMIN_SESSION_SECONDS:SESSION_SECONDS;
   await db.batch([
    db.prepare('DELETE FROM auth_sessions WHERE expires_at<=?').bind(now),
+   db.prepare('DELETE FROM auth_admin_sessions WHERE expires_at<=?').bind(now),
    db.prepare('DELETE FROM auth_limits WHERE expires_at<=?').bind(now),
-   db.prepare('INSERT INTO auth_sessions(token_hash,username,expires_at) VALUES(?,?,?)').bind(await tokenHash(token),username,now+SESSION_SECONDS),
+   // 表名仅由服务器核对过的管理员身份决定，不接受客户端指定。
+   db.prepare(admin?'INSERT INTO auth_admin_sessions(token_hash,username,expires_at) VALUES(?,?,?)':'INSERT INTO auth_sessions(token_hash,username,expires_at) VALUES(?,?,?)').bind(await tokenHash(token),username,now+seconds),
   ]);
-  return json(200,{ok:true},{'Set-Cookie':cookie(token,SESSION_SECONDS,local)});
+  return json(200,{ok:true},{'Set-Cookie':cookie(token,seconds,local)});
  }
  if(path==='/login' || path==='/login.html'){
   if(!['GET','HEAD'].includes(request.method))return json(405,{error:'请求方式不支持。'});
@@ -91,7 +103,16 @@ export async function authGate(request:Request,env:AuthEnv):Promise<Response|nul
   return secured(await env.ASSETS.fetch(new Request(new URL('/login.html',url),{method:request.method})));
  }
  const user=await session(request,db,now,local);
- if(path==='/api/auth/session')return user?json(200,{username:user.username}):json(401,{error:'请先登录。'});
+ if(path==='/api/auth/session'){
+  if(!user)return json(401,{error:'请先登录。'});
+  const headers:Record<string,string>={};
+  if(user.is_admin===1 && user.expires_at<=now+ADMIN_SESSION_SECONDS-ADMIN_RENEW_AFTER){
+   const token=cookieValue(request,local);
+   await db.prepare('UPDATE auth_admin_sessions SET expires_at=? WHERE token_hash=? AND expires_at>?').bind(now+ADMIN_SESSION_SECONDS,await tokenHash(token),now).run();
+   headers['Set-Cookie']=cookie(token,ADMIN_SESSION_SECONDS,local);
+  }
+  return json(200,{username:user.username,role:user.is_admin===1?'admin':'viewer',persistent:user.is_admin===1},headers);
+ }
  if(!user){
   if(path.startsWith('/api/') || !['GET','HEAD'].includes(request.method))return json(401,{error:'请先登录。'});
   return secured(new Response(null,{status:303,headers:{Location:'/login'}}));

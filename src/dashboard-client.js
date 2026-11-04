@@ -12,7 +12,7 @@ if(['http:','https:'].includes(location.protocol)){
     if(response.status===401){location.replace('/login');return;}
     if(!response.ok)return;
     const data=await response.json();if(typeof data.username!=='string')return;
-    $('account-name').textContent='已登录：'+data.username;$('account-tools').hidden=false;
+    $('account-name').textContent=data.role==='admin'?'管理员：'+data.username+' · 已保持登录':'已登录：'+data.username;$('account-tools').hidden=false;
   }).catch(()=>{});
   checkAccount();setInterval(checkAccount,60000);
   window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});

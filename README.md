@@ -10,7 +10,11 @@
 
 本机通过 `npm run web` 访问 `http://127.0.0.1:8765/` 也需要登录，使用同一批账号并在 `private/auth.sqlite` 保存本地会话。已有的离线 HTML 文件仍是本机报告，直接双击打开不经过 HTTP 登录；需要保密的文件请只保留在自己的电脑。
 
-线上会话有效期 12 小时，使用 HttpOnly、Secure、SameSite=Strict Cookie；退出后服务器撤销会话。登录按账号和 IP 限流，错误提示不区分账号不存在或密码错误。停用账号会立即阻止后续请求：在 D1 执行参数化的 `UPDATE auth_users SET enabled=0 WHERE username=?`，恢复为 `enabled=1`。目前不开放自助注册和改密。
+普通账号线上会话有效期 12 小时，使用 HttpOnly、Secure、SameSite=Strict Cookie；退出后服务器撤销会话。登录按账号和 IP 限流，错误提示不区分账号不存在或密码错误。停用账号会立即阻止后续请求：在 D1 执行参数化的 `UPDATE auth_users SET enabled=0 WHERE username=?`，恢复为 `enabled=1`。目前不开放自助注册和改密。
+
+专用管理员账号单独保存在 `private/网站管理员账号.txt`，原来的 200 组账号不会升级为管理员。管理员登录后在同一浏览器长期保持登录，服务端和 Cookie 初始有效期为 400 天，每次访问后的会话检查按日续期；连续 400 天未访问、主动退出、清除 Cookie、浏览器清理、更换浏览器或设备后仍需重新登录。Cookie 上限遵循 [Chrome 官方说明](https://developer.chrome.com/blog/cookie-max-age-expires/)，因此不承诺永久有效。管理员身份从服务端数据库确认，浏览器不能指定身份或登录时长；撤销身份或停用账号会阻止长期会话继续访问。此身份当前用于长期登录，不额外开放用户管理页面。
+
+`npm run auth:admin` 生成管理员清单与 `private/auth-admin-import.sql`（重复运行复用同一个账号密码），再用 `npx wrangler d1 execute AUTH_DB --remote --file private/auth-admin-import.sql --yes` 导入。管理员会话单独存储，不改变普通账号的过期时间；新表使用 `CREATE TABLE IF NOT EXISTS` 增量添加。
 
 旧版本的 Cloudflare 独立部署网址不会随主站更新而自动变化，已在 Pages 设置中启用 Cloudflare Access 预览访问限制。普通用户只使用 `https://yuanqing888.pages.dev/` 登录；独立部署地址仅供站主管理。生产环境设为 Fail closed，Functions 额度用尽时不回退提供静态数据。
 
