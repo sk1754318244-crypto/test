@@ -38,7 +38,7 @@ export async function generateSummary(report: RankingReport, options: { force?: 
   const promptFormat=env.OLLAMA_PROMPT_FORMAT || "native";
   const input = JSON.stringify(analysisContext(report));
   const hash = createHash("sha256").update("summary-v7\0" + model + "\0" + promptFormat + "\0" + report.generated_at + "\0" + input).digest("hex");
-  const base = { provider: "ollama" as const, model, generated_at: new Date().toISOString(), input_hash:hash, text:"",report_date:report.report_date,source_generated_at:report.generated_at };
+  const base = { provider: "ollama" as const, model, generated_at: new Date().toISOString(), input_hash:hash, text:"",report_date:report.report_date,source_generated_at:report.generated_at,market:report.market };
   if (env.AI_SUMMARY_ENABLED === "false") return { ...base, status:"disabled" };
   if (!report.coverage.official_boards_complete || report.failure) return { ...base,status:"unavailable",error:"官方榜单未完成，本次不生成商品分析。请完成采集后重试。" };
   if (!options.force && report.daily_summary?.status === "ok" && report.daily_summary.input_hash === hash && report.daily_summary.report_date===report.report_date && report.daily_summary.source_generated_at===report.generated_at) {

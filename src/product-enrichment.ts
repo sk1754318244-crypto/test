@@ -1,11 +1,13 @@
 import { readFile,writeFile,rename,unlink,mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { attachProductDetails,detailCache,safeImageUrl,titleKey,translateBatch } from './product-details.ts';
+import { attachProductDetails,detailCache,safeImageUrl,titleKey,translateBatch,imageCacheFile } from './product-details.ts';
 import type { Translation,ProductImage } from './product-details.ts';
 import type { RankingReport } from './dashboard-data.ts';
 import { acquireRunLock } from './run-lock.ts';
 import { reportHtml } from './ranking-report.ts';
-const root=new URL('../',import.meta.url),output=new URL('output/rankings/',root),dataDir=new URL('data/',root);
+import {marketFromArgs,marketOutput,rankingsRoot} from './markets.ts';
+const market=marketFromArgs(),snapshotOnly=process.argv.includes('--from-snapshot');
+const root=new URL('../',import.meta.url),output=marketOutput(market),dataDir=new URL('data/',root);
 async function atomic(file:URL,data:unknown) {const temp=new URL(file.href+'.tmp');await writeFile(temp,JSON.stringify(data,null,2)+'\n');await rename(temp,file);}
 async function translations(report:RankingReport) {
   const file=new URL('product-translations.json',dataDir),lockPath=new URL('.product-translations.lock',dataDir),lock=await acquireRunLock(lockPath);
@@ -15,8 +17,9 @@ async function translations(report:RankingReport) {
     const names=[...new Set(report.boards.flatMap(b=>b.products.map(p=>p.name)))];
     const pending=names.filter(name=>cache.entries[titleKey(name)]?.name!==name);
     console.log(`中文译名缓存 ${names.length-pending.length}/${names.length}，准备翻译 ${pending.length} 条。`);
-    for(let start=0;start<pending.length;start+=8) {
-      const batch=pending.slice(start,start+8);
+    // 多语种长标题用较小批次，减少型号、数量在翻译中遗漏后反复重试。
+    for(let start=0;start<pending.length;start+=4) {
+      const batch=pending.slice(start,start+4);
       let records:Translation[]=[];
       try {records=await translateBatch(batch);} catch(error) {console.warn('本批翻译待重试：'+(error as Error).message);}
       for(const record of records)cache.entries[titleKey(record.name)]=record;
@@ -32,7 +35,10 @@ async function translations(report:RankingReport) {
 }
 async function images(report:RankingReport) {
   const {OfficialRankSource,openRankSource}=await import('./ranking-source.ts');
-  const file=new URL('product-images.json',dataDir),cache=await detailCache<ProductImage>('product-images.json');
+  const cacheFile=imageCacheFile(report.market),file=new URL(cacheFile,dataDir),lockPath=new URL(`.product-images-${report.market}.lock`,dataDir),lock=await acquireRunLock(lockPath);
+  await lock.writeFile(JSON.stringify({pid:process.pid,started_at:new Date().toISOString()}));
+  try {
+  const cache=await detailCache<ProductImage>(cacheFile);
   const targets=new Map(report.boards.flatMap(b=>b.products).map(p=>[p.key,p]));
   const urls=new Map(report.boards.flatMap(b=>b.products).filter(p=>safeImageUrl(p.image_url)).map(p=>[p.key,p.image_url!]));
   const identity=(p:{name:string;shop:string})=>JSON.stringify([p.name,p.shop]);
@@ -47,10 +53,10 @@ async function images(report:RankingReport) {
       if(key)urls.set(key,p.image_url!);
     }
   }
-  if([...targets.keys()].some(key=>!cache.entries[key] && !urls.has(key))) {
-    const connection=await openRankSource();
+  if(!snapshotOnly && !process.argv.includes('--daily') && [...targets.keys()].some(key=>!cache.entries[key] && !urls.has(key))) {
+    const connection=await openRankSource(report.market);
     try {
-      const source=new OfficialRankSource(connection.page);
+      const source=new OfficialRankSource(connection.page,3000,report.market);
       for(const days of [7,30]) {
         const board=await source.board(days,200,undefined,false);
         remember(board.products);
@@ -92,9 +98,11 @@ async function images(report:RankingReport) {
     }catch{/* 单张图片失败保持缺失，不能替换成其他商品。 */}
   }
   await atomic(file,cache);console.log(`商品图片完成 ${done}/${targets.size}；未取得的图片保留明确占位。`);
+  }finally{await lock.close();await unlink(lockPath);}
 }
 async function apply() {
   const report=await attachProductDetails(JSON.parse(await readFile(new URL('latest.json',output),'utf8')));
+  if(report.market!==market)throw new Error('快照国家不匹配，停止合并。');
   const html=reportHtml(report);
   await atomic(new URL('latest.json',output),report);
   const temp=new URL('latest-html.tmp',output);
@@ -104,12 +112,13 @@ async function apply() {
 
 if(process.argv[1]===fileURLToPath(import.meta.url)) {
   await mkdir(dataDir,{recursive:true});
-  const lockPath=new URL('.daily.lock',output);
-  const requiresLock=!process.argv.includes('--cache-only') || !process.argv.includes('--translations-only');
+  const lockPath=new URL('.daily.lock',rankingsRoot);
+  const requiresLock=!process.argv.includes('--cache-only') || (!process.argv.includes('--translations-only') && !snapshotOnly);
   const lock=requiresLock?await acquireRunLock(lockPath):null;
   if(lock)await lock.writeFile(JSON.stringify({pid:process.pid,started_at:new Date().toISOString()}));
   try {
     const report=JSON.parse(await readFile(new URL('latest.json',output),'utf8')) as RankingReport;
+    if(report.market!==market)throw new Error('快照国家不匹配，停止补充商品资料。');
     if(process.argv.includes('--daily') && report.report_date!==new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())){console.log('今日没有新榜单，跳过商品详情补充。');}
     else {
       if(!process.argv.includes('--apply-only')) {

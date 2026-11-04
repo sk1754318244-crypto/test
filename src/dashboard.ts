@@ -11,14 +11,16 @@ import { archiveSummary } from "./summary-archive.ts";
 import { writeRefreshState, pendingSummary } from "./refresh-state.ts";
 import type { RefreshState } from "./refresh-state.ts";
 import { sellerOnlyReport } from "./seller-scope.ts";
+import {marketFromArgs,marketOutput,rankingsRoot} from './markets.ts';
 
 // 与采集共享锁，避免重建大盘与每日写入互相覆盖。
-const output = new URL("../output/rankings/",import.meta.url);
-const path = new URL(".daily.lock",output);
+const market=marketFromArgs(),output=marketOutput(market);
+const path = new URL(".daily.lock",rankingsRoot);
 const lock = await acquireRunLock(path);
 try {
   await lock.writeFile(JSON.stringify({pid:process.pid,started_at:new Date().toISOString()}));
   const input=JSON.parse(await readFile(new URL("latest.json",output),"utf8")) as RankingReport;
+  if(input.market!==market)throw new Error('报告国家不匹配，停止分析。');
   const config=JSON.parse(await readFile(new URL("../ranking.config.json",import.meta.url),"utf8"));
   let report=await attachProductDetails(config.dataSource==="seller_center_only"?sellerOnlyReport(input):input);
   report.dashboard = dashboardData(report,await loadHistory(output,report.report_date),await latestAttempt(output));

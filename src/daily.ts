@@ -2,7 +2,8 @@ import { mkdir, readFile, readdir, rename, writeFile, unlink } from "node:fs/pro
 import { fileURLToPath } from "node:url";
 import { categoryRanking, dateKey, observedDelta, offsetDate, rankByObservedDelta, latestValidObservations } from "./ranking-model.ts";
 import type { OfficialBoard, SoldObservation } from "./ranking-model.ts";
-import { OfficialRankSource, openRankSource, rankSourceUrl } from "./ranking-source.ts";
+import { OfficialRankSource, openRankSource } from "./ranking-source.ts";
+import {marketFromArgs,marketInfo,marketOutput,marketSource,rankingsRoot} from './markets.ts';
 import { csvCell } from "./extract.ts";
 import { reportHtml } from "./ranking-report.ts";
 import { collectSales, withTimeout } from "./sales-collector.ts";
@@ -15,15 +16,16 @@ import { saveRefreshReport } from "./refresh-report.ts";
 import { shouldCollectDetails } from "./seller-scope.ts";
 
 const root = new URL("../", import.meta.url);
-const output = new URL("output/rankings/", root);
+const market=marketFromArgs(),info=marketInfo(market),output=marketOutput(market),rankSourceUrl=marketSource(market);
 const config = JSON.parse(await readFile(new URL("ranking.config.json", root), "utf8"));
-if (config.market !== "SG" || config.limit !== 200 || JSON.stringify(config.periods) !== "[7,30]" || config.timeZone !== "Asia/Shanghai") throw new Error("当前只支持 SG、7/30 天、Top200 和 Asia/Shanghai 配置。");
+if (config.limit !== 200 || JSON.stringify(config.periods) !== "[7,30]" || config.timeZone !== "Asia/Shanghai") throw new Error("当前只支持7/30天、Top200和Asia/Shanghai配置。");
 const sellerOnly=config.dataSource==="seller_center_only";
+if(market!=='SG' && !sellerOnly)throw new Error('新增国家仅支持卖家中心榜单，不使用新加坡商城详情采集器。');
 const resumeCategories=process.argv.includes("--resume-categories");
 if (resumeCategories && !sellerOnly) throw new Error("类目续读仅用于指定卖家中心榜单模式。");
 if (sellerOnly && (process.argv.includes("--resume-details") || process.argv.includes("--details-only"))) throw new Error("当前仅采集指定卖家中心榜单，已关闭商城详情补读；请运行 npm run daily。");
 await mkdir(output, { recursive: true });
-const lockPath = new URL(".daily.lock", output);
+const lockPath = new URL(".daily.lock", rankingsRoot);
 const lock = await acquireRunLock(lockPath);
 await lock.writeFile(JSON.stringify({ pid: process.pid, started_at: new Date().toISOString() }));
 const started = new Date();
@@ -54,7 +56,7 @@ if (process.argv.includes("--resume-today") || detailsOnly || resumeCategories) 
       try {
         const report = JSON.parse(await readFile(new URL(`${run}/report.json`, dayDir), "utf8"));
         if (resumeDetails) reusable.push(...(report.observations || []));
-        if (report.report_date === day && report.market === "SG" && report.source === rankSourceUrl) for (const board of report.boards as OfficialBoard[]) {
+        if (report.report_date === day && report.market === market && report.source === rankSourceUrl) for (const board of report.boards as OfficialBoard[]) {
           if (board.complete && !resumeBoards.some(b => b.period_days === board.period_days)) resumeBoards.push(board);
         }
       } catch { /* 未完成存档跳过 */ }
@@ -93,9 +95,9 @@ async function previous(days: number): Promise<SoldObservation[]> {
 }
 
 try {
-  await refreshPhase("collecting","连接 SunBrowser 并重新加载新加坡榜单");
-  const connection = await openRankSource();
-  const source = new OfficialRankSource(connection.page, config.pageDelayMs);
+  await refreshPhase("collecting",`连接 SunBrowser 并重新加载${info.name}榜单`);
+  const connection = await openRankSource(market);
+  const source = new OfficialRankSource(connection.page, config.pageDelayMs,market);
   try {
     if (detailsOnly || resumeCategories) {
       boards.push(...resumeBoards.sort((a,b) => a.period_days - b.period_days));
@@ -104,7 +106,7 @@ try {
     }
     for (const days of detailsOnly || resumeCategories ? [] : config.periods) {
       await refreshPhase("collecting",`读取近 ${days} 天官方热卖榜`);
-      const board = await source.board(days, config.limit, resumeBoards.find(b => b.period_days === days));
+      const board = await source.board(days, config.limit, resumeBoards.find(b => b.period_days === days),!sellerOnly);
       if (sellerOnly) for(const p of board.products) p.product_url=null;
       boards.push(board);
       await writeFile(new URL(`official-${days}d.json`, runDir), JSON.stringify(board, null, 2), "utf8");
@@ -165,7 +167,7 @@ try {
     const categoriesComplete = officialComplete && categoryBoards.every(b => b.unclassified_count === 0);
     const cumulativeComplete = sellerOnly || officialComplete && observations.length > 0 && observations.every(o => o.status === "ok") && boards.every(b => b.products.every(p => p.product_id));
     const status = failure ? "failed_or_partial" : officialComplete && categoriesComplete && cumulativeComplete ? "complete" : "partial";
-    const report = { schema_version: 1, market: "SG", report_date: day, generated_at: new Date().toISOString(), source: rankSourceUrl,...(sellerOnly?{data_scope:"seller_center_only" as const}:{}),
+    const report = { schema_version: 1, market, report_date: day, generated_at: new Date().toISOString(), source: rankSourceUrl,...(sellerOnly?{data_scope:"seller_center_only" as const}:{}),
       status, reused_today_boards: detailsOnly || resumeCategories, reused_today_observations: resumeDetails, coverage: { official_boards_complete: officialComplete, categories_complete: categoriesComplete, cumulative_sales_complete: sellerOnly?null:cumulativeComplete,cumulative_sales_applicable:!sellerOnly }, failure, warnings, definitions: {
         official_boards: "源站近7/30天热卖榜原始顺序，指标为源站GMV区间；不是销量Top200。",
         category_boards: "仅统计官方Top200样本的一级类目上榜数，GMV上下界为这些样本的区间合计；不是全站类目总GMV排名。",
@@ -208,6 +210,7 @@ try {
       // 采集失败时保留有效数据，但在大盘上显示最新失败，避免旧快照冒充今日数据。
       try {
         const saved = JSON.parse(await readFile(new URL("latest.json",output),"utf8"));
+        if(saved.market!==market || saved.source!==rankSourceUrl)throw new Error('保存的旧报告国家或来源不匹配。');
         saved.dashboard = dashboardData(saved,await loadHistory(output,saved.report_date),enrichedReport.dashboard.latest_attempt);
         await writeFile(new URL("latest.tmp",output),JSON.stringify(saved,null,2),"utf8");
         await rename(new URL("latest.tmp",output),new URL("latest.json",output));

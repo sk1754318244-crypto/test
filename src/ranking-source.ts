@@ -7,6 +7,7 @@ import { pageIssue } from "./page-state.ts";
 import { parseRankRow } from "./ranking-model.ts";
 import { safeImageUrl } from "./product-details.ts";
 import type { OfficialBoard, RankedProduct } from "./ranking-model.ts";
+import { marketInfo,marketSource } from "./markets.ts";
 
 export const rankSourceUrl = "https://seller.tiktokshopglobalselling.com/compass/product-analysis/top-selling-products?shop_region=SG";
 // SunBrowser 控件可能持续轻微抖动；点击限定在明确定位的源站控件上，
@@ -44,30 +45,44 @@ export function productLinkFromQr(data: string): { id: string; url: string } | n
   return id ? { id, url: `https://www.tiktok.com/view/product/${id}` } : null;
 }
 
-export async function openRankSource() {
+export async function openRankSource(market='SG') {
+  const info=marketInfo(market),targetUrl=marketSource(market);
   const { browser } = await connectSunBrowser();
+  const openedPages:Page[]=[];
   try {
     const context = browser.contexts()[0];
     if (!context) throw new Error("SunBrowser 会话不可用。");
     const matches = context.pages().filter(p => p.url().startsWith("https://seller.tiktokshopglobalselling.com/compass/product-analysis/top-selling-products"));
-    if (matches.length > 1) throw new Error("请在目标 SunBrowser 环境保留一个热卖榜标签。");
+    const exact=matches.filter(p=>new URL(p.url()).searchParams.get('shop_region')===market);
     const owned = matches.length === 0;
-    const page = matches[0] ?? await context.newPage();
+    let page = exact.at(-1) ?? matches[0] ?? await context.newPage();
+    if(owned)openedPages.push(page);
     // 隔夜标签可能被后台挂起或保留失效组件；每次任务重新加载源站页面。
     await page.bringToFront();
-    await page.goto(rankSourceUrl, { waitUntil: "domcontentloaded", timeout: 45_000 });
+    await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 45_000 });
     await page.getByRole("heading", { name: "TikTok 热卖商品榜", exact: true }).waitFor({ timeout: 20_000 }).catch(() => { throw new Error("请在 SunBrowser 登录卖家中心并打开中文界面的 TikTok 热卖商品榜。"); });
     // 页标题会早于店铺市场异步出现，不能用一次即时 isVisible 判定地区失败。
-    const marketReady=await page.getByText("Singapore",{exact:true}).filter({visible:true}).first().waitFor({state:"visible",timeout:20_000}).then(()=>true,()=>false);
-    if (new URL(page.url()).searchParams.get("shop_region") !== "SG" || !marketReady) {
-      throw new Error("未确认卖家中心当前所选市场为新加坡，停止采集。");
+    const selected=()=>page.getByText(info.english,{exact:true}).filter({visible:true}).first();
+    let marketReady=await selected().waitFor({state:'visible',timeout:20000}).then(()=>true,()=>false);
+    if(!marketReady){
+      // shop_region 参数不能替代源站的店铺切换；使用已开通市场菜单，并接住源站打开的新标签。
+      await page.getByRole('button').filter({hasText:/\b(Singapore|Malaysia|Vietnam|Thailand|Philippines)\b/}).first().click({timeout:5000});
+      const popup=context.waitForEvent('page',{timeout:10000}).catch(()=>null);
+      await page.getByText(info.english,{exact:true}).filter({visible:true}).last().click({timeout:5000});
+      const next=await popup;
+      if(next){page=next;openedPages.push(next);await page.waitForLoadState('domcontentloaded',{timeout:30000});}
+      await page.keyboard.press('Escape');
+      marketReady=await selected().waitFor({state:'visible',timeout:20000}).then(()=>true,()=>false);
+    }
+    if (new URL(page.url()).searchParams.get("shop_region") !== market || !marketReady) {
+      throw new Error(`未确认卖家中心当前所选市场为${info.name}，停止采集。`);
     }
     await page.keyboard.press("Escape");
     await page.locator('[role="combobox"][data-tid="m4b_cascader"]:visible').waitFor({state:"visible",timeout:20_000}).catch(()=>{throw new Error("榜单筛选区未正常显示，请在 SunBrowser 检查页面或登录状态后重试。");});
     return { page, context, close: async () => {
-      try { if (owned && !page.isClosed()) await page.close(); } finally { await browser.close(); }
+      try { for(const opened of openedPages)if(!opened.isClosed())await opened.close(); } finally { await browser.close(); }
     } };
-  } catch (e) { await browser.close(); throw e; }
+  } catch (e) { for(const opened of openedPages)await opened.close().catch(()=>{});await browser.close(); throw e; }
 }
 
 export class OfficialRankSource {
@@ -75,9 +90,16 @@ export class OfficialRankSource {
   delayMs: number;
   categoryId: string | null = null;
   lastQrSrc = "";
-  constructor(page: Page, delayMs = 3000) { this.page = page; this.delayMs = Math.max(delayMs, 3000); }
+  market:string|undefined;
+  constructor(page: Page, delayMs = 3000,market?:string) { this.page = page; this.delayMs = Math.max(delayMs, 3000);this.market=market; }
+  async assertMarket(){
+    if(!this.market)return;
+    const info=marketInfo(this.market);
+    if(new URL(this.page.url()).searchParams.get('shop_region')!==info.code || !await this.page.getByText(info.english,{exact:true}).filter({visible:true}).first().isVisible())throw new Error(`页面国家发生变化，停止${info.name}采集，避免混入其他国家数据。`);
+  }
 
   async ready() {
+    await this.assertMarket();
     const started = Date.now();
     let previous = "", unchanged = 0;
     while (Date.now() - started < 30_000) {
@@ -89,7 +111,7 @@ export class OfficialRankSource {
       const signature = JSON.stringify(valid);
       unchanged = signature === previous ? unchanged + 1 : 0;
       previous = signature;
-      if (Date.now() - started >= this.delayMs && unchanged >= 2 && (valid.length > 0 || /暂无搜索结果/.test(body) && Date.now() - started >= 6000)) return valid;
+      if (Date.now() - started >= this.delayMs && unchanged >= 2 && (valid.length > 0 || /暂无搜索结果/.test(body) && Date.now() - started >= 6000)){await this.assertMarket();return valid;}
       await delay(500);
     }
     throw new Error("热卖榜没有在 30 秒内稳定加载，停止本次刷新。");
@@ -155,7 +177,9 @@ export class OfficialRankSource {
   }
 
   async closeCategoryMenu() {
-    await this.page.getByRole("heading", { name: "TikTok 热卖商品榜", exact: true }).click({ force: true, timeout: 5000 });
+    // 长类目菜单可能覆盖标题，强制点标题会误选另一类目；点击弹层外的 UTC 说明。
+    await this.page.keyboard.press('Escape');
+    await this.page.getByText('(UTC+0)',{exact:true}).click({timeout:5000});
     await this.page.waitForFunction(() => document.querySelector('[data-tid="m4b_cascader"]')?.getAttribute("aria-expanded") === "false", null, { timeout: 5000 });
   }
 

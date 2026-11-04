@@ -5,7 +5,11 @@ const num = x => x == null ? '未完整读取' : Number(x).toLocaleString('zh-CN
 const money = x => x == null ? '未知' : x >= 10000 ? (x/10000).toFixed(2)+'万' : num(x);
 const range = (low,high) => low == null || high == null ? '区间未完整读取' : '$'+money(low)+'–'+money(high);
 const sellerOnly=report.data_scope==='seller_center_only';
-const sellerSourceUrl='https://seller.tiktokshopglobalselling.com/compass/product-analysis/top-selling-products?shop_region=SG';
+const sellerSourceUrl=currentMarket.source;
+const marketSelect=$('market-select');
+function syncMarketSelection(){const option=[...marketSelect.options].find(o=>o.dataset.market===currentMarket.code);if(option)marketSelect.value=option.value;}
+syncMarketSelection();addEventListener('pageshow',syncMarketSelection);
+marketSelect.addEventListener('change',event=>{location.assign(marketNavigationUrl(event.target.selectedOptions[0].dataset.market,location.href,staticSite,currentMarket.code,period));});
 // 登录凭据只在服务端校验，浏览器只读取当前会话账号。
 if(['http:','https:'].includes(location.protocol)){
   const checkAccount=()=>fetch('/api/auth/session',{cache:'no-store',signal:AbortSignal.timeout(5000)}).then(async response=>{
@@ -22,7 +26,7 @@ if(['http:','https:'].includes(location.protocol)){
     catch{$('logout-button').textContent='退出失败，点击重试';$('logout-button').disabled=false;}
   });
 }
-let period = 7, view = 'official', selectedCategory = '', section = 'listings', dashboardView = 'overview', factText = '', liveRefreshState = null, tableHeaders = [], tableRows = [], tableLinks = [];
+let period = new URLSearchParams(location.search).get('period')==='30'?30:7, view = 'official', selectedCategory = '', section = 'listings', dashboardView = 'overview', factText = '', liveRefreshState = null, tableHeaders = [], tableRows = [], tableLinks = [];
 // Hash 栏目支持离线打开、浏览器前进/后退和直接链接；不从上次访问记录抢占首页。
 function sectionFromHash() { const root=location.hash.slice(1).split('/')[0];return root==='pricing'?'pricing':['dashboard','overview','categories','daily-analysis'].includes(root)?'dashboard':'listings'; }
 function dashboardViewFromHash() {
@@ -36,6 +40,8 @@ function renderSection(event) {
   section=sectionFromHash();
   dashboardView=dashboardViewFromHash();
   const isDashboard=section==='dashboard';
+  $('market-select').disabled=section==='pricing';
+  $('market-note').textContent=section==='pricing'?'定价计算器当前仅支持新加坡；国家切换用于商品榜单与数据大盘。':'各国榜单独立统计，价格保留源站当地币种。';
   document.body.dataset.section=section;
   $('dashboard-panel').hidden=!isDashboard;
   $('products').hidden=section!=='listings';
@@ -49,7 +55,7 @@ function renderSection(event) {
     const selected=button.dataset.dashboardTab===dashboardView;
     button.setAttribute('aria-selected',String(selected));button.classList.toggle('active',selected);button.tabIndex=selected?0:-1;
   });
-  document.title='远擎电商数据管理 · '+(section==='pricing'?'定价计算器':isDashboard?'数据大盘':'商品榜单');
+  document.title='远擎电商数据管理 · '+currentMarket.name+' · '+(section==='pricing'?'定价计算器':isDashboard?'数据大盘':'商品榜单');
   document.querySelectorAll('a[data-section]').forEach(a=>{if(a.dataset.section===section)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
   render();
   if (event && section!==previousSection) $('page-title').focus({preventScroll:true});
@@ -76,11 +82,11 @@ $('meta').textContent = '数据采集日 '+report.report_date+' · 数据采集�
 $('footer-date').textContent = '数据日期 '+report.report_date;
 const refreshLabel=document.createElement('p');refreshLabel.id='refresh-state';refreshLabel.className='muted';refreshLabel.setAttribute('role','status');$('meta').after(refreshLabel);
 const schedule=typeof dailySchedule==='undefined'?{hour:7,minute:30}:dailySchedule;
-const scheduleLabel=staticSite?'线上数据快照：本机采集完成后重新发布，网站不会自行采集。':'自动任务：每天北京时间 '+String(schedule.hour).padStart(2,'0')+':'+String(schedule.minute).padStart(2,'0')+' 开始采集，完成后生成对应的 AI 总结。';
+const scheduleLabel=staticSite?'线上数据快照：本机采集完成后重新发布，网站不会自行采集。':'自动任务：每天北京时间 '+String(schedule.hour).padStart(2,'0')+':'+String(schedule.minute).padStart(2,'0')+' 开始依次采集各国榜单，完成后生成各国对应的 AI 总结。';
 refreshLabel.textContent=scheduleLabel;
 if (sellerOnly) {
   const label=document.createElement('p');label.id='source-label';label.className='muted';
-  label.textContent='数据来源：新加坡卖家中心 · TikTok 热卖商品榜';refreshLabel.after(label);
+  label.textContent='数据来源：'+currentMarket.name+'卖家中心 · TikTok 热卖商品榜';refreshLabel.after(label);
 }
 let checkingRefresh=false, reloadTimer=null;
 function pricingPreventsReload() { return section==='pricing' || document.body.dataset.pricingEditing==='true'; }
@@ -116,7 +122,7 @@ async function checkRefresh() {
     if (dataResponse.ok) {
       const latest=await dataResponse.json();
       const attempt=r=>r.dashboard?.latest_attempt?.generated_at || '';
-      if (latest.market==='SG' && latest.schema_version===1 && (latest.generated_at!==report.generated_at || summaryVersion(latest)!==summaryVersion(report) || attempt(latest)!==attempt(report) || (latest.product_details_version && latest.product_details_version!==report.product_details_version))) {
+      if (latest.market===report.market && latest.schema_version===1 && (latest.generated_at!==report.generated_at || summaryVersion(latest)!==summaryVersion(report) || attempt(latest)!==attempt(report) || (latest.product_details_version && latest.product_details_version!==report.product_details_version))) {
         requestReportReload();
       }
     }
@@ -173,7 +179,7 @@ function drawFacts() {
 }
 function drawAI() {
   const s=report.daily_summary;
-  const matches=(!s?.report_date || s.report_date===report.report_date) && (!s?.source_generated_at || s.source_generated_at===report.generated_at);
+  const matches=(!s?.market || s.market===report.market) && (!s?.report_date || s.report_date===report.report_date) && (!s?.source_generated_at || s.source_generated_at===report.generated_at);
   $('ai-status').textContent=!matches?'总结与快照不匹配':s?.status==='deferred'?'待补读后生成':s?.status==='pending'?'正在生成':s?.status==='ok'?'本机 DeepSeek 已生成':s?.status==='disabled'?'已关闭':'暂未生成';
   $('ai-meta').textContent=s?.status==='ok'?'分析 '+report.report_date+' 数据 · '+s.model+' · '+new Date(s.generated_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' 生成':'基于当前有效快照；概览页提供可核对的统计摘要。';
   $('ai-summary').textContent=!matches?'这份总结不属于当前数据快照，已停止展示，请重新生成。':s?.status==='deferred'?'本批详情已保存。当前为人工分批补读模式，待补读结束后生成最终总结；也可随时用下方命令分析当前已取得的数据。':s?.status==='pending'?'本次数据已采集完成，DeepSeek 正在基于这份新快照生成总结。本机 latest 网页会自动检查并更新结果；离线文件请稍后刷新。':s?.status==='ok'?s.text:s?.status==='disabled'?'AI 总结已关闭。可在 .env.local 启用 AI_SUMMARY_ENABLED=true 后运行生成命令。':'本次没有可用的 AI 总结。请确认 Ollama 已启动且已下载本机模型，再运行下方命令。'+(s?.error?'\n原因：'+s.error:'');
@@ -253,8 +259,8 @@ $('clear-category').addEventListener('click',()=>{selectedCategory='';drawTree()
 $('clear-list-category').addEventListener('click',()=>{selectedCategory='';drawTable();});
 function download(name,text,type) {const url=URL.createObjectURL(new Blob([text],{type})), a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 const csvCell=value=>{let s=String(value??'');if(/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
-$('download-csv').addEventListener('click',()=>{const rows=!sellerOnly && tableLinks.some(Boolean)?[[...tableHeaders,'商品链接'],...tableRows.map((r,i)=>[...r,tableLinks[i] || ''])]:[tableHeaders,...tableRows];download('SG-'+report.report_date+'-'+period+'d-'+view+'.csv','\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8');});
-$('download-summary').addEventListener('click',()=>download('SG-'+report.report_date+'-daily-summary.md','# 新加坡每日数据总结\n\n数据采集日：'+report.report_date+'\n\n'+(report.daily_summary?.status==='ok'?report.daily_summary.text:'AI 总结尚未生成。')+'\n\n## 当前 '+period+' 天窗口的统计摘要\n\n'+factText+'\n\n范围：官方 Top200 样本，非全站市场；GMV 为区间，非实际销量。','text/markdown;charset=utf-8'));
+$('download-csv').addEventListener('click',()=>{const rows=!sellerOnly && tableLinks.some(Boolean)?[[...tableHeaders,'商品链接'],...tableRows.map((r,i)=>[...r,tableLinks[i] || ''])]:[tableHeaders,...tableRows];download(report.market+'-'+report.report_date+'-'+period+'d-'+view+'.csv','\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8');});
+$('download-summary').addEventListener('click',()=>download(report.market+'-'+report.report_date+'-daily-summary.md','# '+currentMarket.name+'每日数据总结\n\n数据采集日：'+report.report_date+'\n\n'+(report.daily_summary?.status==='ok'?report.daily_summary.text:'AI 总结尚未生成。')+'\n\n## 当前 '+period+' 天窗口的统计摘要\n\n'+factText+'\n\n范围：官方 Top200 样本，非全站市场；GMV 为区间，非实际销量。','text/markdown;charset=utf-8'));
 $('quality').textContent='官方榜完整：'+(report.coverage.official_boards_complete?'是':'否')+'。报告状态：'+report.status+'。'+(report.warnings || []).join(' ')+(report.failure?' 本次异常：'+report.failure:'')+(report.dashboard?.latest_attempt?.failed?' 最近采集错误：'+report.dashboard.latest_attempt.message:'');
 new ResizeObserver(()=>drawTree()).observe($('treemap'));
 freshness();drawAI();renderSection();checkRefresh();setInterval(()=>{freshness();checkRefresh();},60000);

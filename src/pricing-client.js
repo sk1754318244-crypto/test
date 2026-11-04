@@ -172,7 +172,7 @@ function initPricing() {
   $('pricing-fx-mode').addEventListener('change',()=>{const next=$('pricing-fx-mode').value;if(next===fxMode)return;fxMode=next;document.body.dataset.pricingEditing='true';showReference();invalidate();});
   async function refreshReference(){
     if(staticSite || !['http:','https:'].includes(location.protocol))return;
-    try {const response=await fetch(new URL('pricing-reference.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(5000)});if(response.ok){reference=await response.json();showReference();}}catch{}
+    try {const response=await fetch(new URL('/pricing-reference.json',location.href),{cache:'no-store',signal:AbortSignal.timeout(5000)});if(response.ok){reference=await response.json();showReference();}}catch{}
   }
   refreshReference();setInterval(refreshReference,60000);
   if(staticSite)return;

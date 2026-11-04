@@ -3,6 +3,7 @@ import { treemap } from "./dashboard-layout.ts";
 import { calculatePricing, migratePricingDiscount } from "./pricing-model.ts";
 import { pricingPanel } from "./pricing-panel.ts";
 import { quoteFreight } from "./freight-model.ts";
+import {MARKETS,marketInfo,marketPage,marketNavigationUrl} from './markets.ts';
 
 // 远擎设计系统：浅紫底 #F4F3FC、白色内容区、深紫 #443EAA、浅紫 #9391D9、文字 #2E2E40。
 // 苹方/Noto Sans SC，正文14px、标题26/18px；外边距32px、面板内边距24px、面板圆角24px、控件圆角10px。
@@ -10,6 +11,9 @@ import { quoteFreight } from "./freight-model.ts";
 // 大盘通过概览/类目分布/AI总结页签展示；树图用同色系深浅区分类目，不编码额外指标。
 // 离线单文件：样式、交互、数据均嵌入；无 CDN，无浏览器内 AI 密钥。
 export function reportHtml(report: unknown, options: { staticSite?: boolean; pricingReference?: unknown } = {}): string {
+  const market=marketInfo((report as {market?:string})?.market || 'SG');
+  const marketData=JSON.stringify({...market,source:`https://seller.tiktokshopglobalselling.com/compass/product-analysis/top-selling-products?shop_region=${market.code}`});
+  const marketOptions=MARKETS.map(m=>`<option value="${marketPage(m.code,options.staticSite)}" data-market="${m.code}" ${m.code===market.code?'selected':''}>${m.name} · ${m.code}</option>`).join('');
   const sellerOnly=(report as {data_scope?:string})?.data_scope==="seller_center_only";
   const data = JSON.stringify(report).replaceAll("<", "\\u003c");
   const css = ["dashboard.css","pricing.css"].map(file=>readFileSync(new URL(file,import.meta.url),"utf8")).join("\n");
@@ -29,6 +33,7 @@ export function reportHtml(report: unknown, options: { staticSite?: boolean; pri
   <a href="#dashboard" data-section="dashboard"><img class="section-icon" src="${brandAsset("dashboard")}" width="48" height="48" alt="" aria-hidden="true"><span class="nav-copy"><strong>数据大盘</strong><span>类目分布与 AI 每日总结</span></span></a>
   <a href="#pricing" data-section="pricing"><img class="section-icon" src="${brandAsset("calculator")}" width="48" height="48" alt="" aria-hidden="true"><span class="nav-copy"><strong>定价计算器</strong><span>成本、利润与售价试算</span></span></a>
 </nav>
+<div class="market-switcher"><label for="market-select">国家 / 地区</label><select id="market-select" aria-label="选择国家或地区">${marketOptions}</select><span id="market-note" class="muted">各国榜单独立统计，价格保留源站当地币种。</span></div>
 <div id="freshness" class="notice" role="status"></div>
 <div class="toolbar" id="overview">
   <div class="periods" aria-label="统计周期"><button data-period="7" class="active">近 7 天</button><button data-period="30">近 30 天</button></div>
@@ -57,7 +62,7 @@ export function reportHtml(report: unknown, options: { staticSite?: boolean; pri
   <section class="dashboard-content" id="daily-analysis" role="tabpanel" aria-labelledby="dashboard-tab-ai" hidden>
     <div class="section-head"><h2>AI 每日分析</h2><span id="ai-status" class="badge"></span></div>
     <p id="ai-meta" class="muted"></p><div id="ai-summary" class="ai-summary"></div>
-    ${options.staticSite?"<p class=\"fine\">本页展示随数据发布的 AI 总结，新的总结需在本机生成后重新发布。</p>":"<details><summary>重新生成总结</summary><p>在项目终端运行下方命令，完成后刷新页面。只分析已有数据，不重新采集。</p><code>npm run dashboard -- --force-ai</code><p>本机 Ollama 需保持运行；每日采集结束后也会自动生成。</p></details>"}
+    ${options.staticSite?"<p class=\"fine\">本页展示随数据发布的 AI 总结，新的总结需在本机生成后重新发布。</p>":`<details><summary>重新生成总结</summary><p>在项目终端运行下方命令，完成后刷新页面。只分析当前国家已有数据，不重新采集。</p><code>npm run dashboard -- --market=${market.code} --force-ai</code><p>本机 Ollama 需保持运行；每日采集结束后也会自动生成。</p></details>`}
     <p class="fine">AI 文本可能出错，请以原始数据为准。建议不代表利润或销量预测。</p>
   </section>
 </section>
@@ -70,11 +75,11 @@ export function reportHtml(report: unknown, options: { staticSite?: boolean; pri
 </section>
 ${pricingPanel(String(config.dailyHour).padStart(2,"0")+":"+String(config.dailyMinute).padStart(2,"0"),options.staticSite)}
 <details class="quality"><summary>数据范围与采集质量</summary><div id="quality"></div><p>榜单保留源站排名；GMV 只保留上下界，不估算中点或销量。类目统计仅覆盖上榜样本，不是全站市场份额。${sellerOnly?"数据仅来自指定卖家中心页面；此页未提供累计销量和期间销量，不从商城详情补充。":"累计已售与观测增量只覆盖可读取的候选商品。"}未知值不等于零。统计窗口以 UTC 为准，采集日以北京时间为准。</p></details>
-<footer><div><p>远擎电商数据管理 · 新加坡 TikTok Shop · 数据仅供参考</p><p>${updateNote}</p></div><span id="footer-date"></span></footer>
+<footer><div><p>远擎电商数据管理 · ${market.name} TikTok Shop · 数据仅供参考</p><p>${updateNote}</p></div><span id="footer-date"></span></footer>
 </main></div>
 <dialog id="product-detail" class="product-detail" aria-labelledby="product-detail-title">
-  <div class="product-detail-toolbar"><span class="badge">商品详情 · 新加坡</span><button type="button" id="product-detail-close" class="quiet" autofocus aria-label="关闭商品详情">关闭 <span aria-hidden="true">×</span></button></div>
+  <div class="product-detail-toolbar"><span class="badge">商品详情 · ${market.name}</span><button type="button" id="product-detail-close" class="quiet" autofocus aria-label="关闭商品详情">关闭 <span aria-hidden="true">×</span></button></div>
   <div id="product-detail-content"></div>
 </dialog>
-<script>const staticSite=${!!options.staticSite};const report=${data};const dailySchedule=${schedule};const treemap=${treemap.toString()};const calculatePricing=${calculatePricing.toString()};const quoteFreight=${quoteFreight.toString()};const migratePricingDiscount=${migratePricingDiscount.toString()};const pricingData=${pricingData};\n${script}</script></body></html>`;
+<script>const staticSite=${!!options.staticSite};const currentMarket=${marketData};const marketNavigationUrl=${marketNavigationUrl.toString()};const report=${data};const dailySchedule=${schedule};const treemap=${treemap.toString()};const calculatePricing=${calculatePricing.toString()};const quoteFreight=${quoteFreight.toString()};const migratePricingDiscount=${migratePricingDiscount.toString()};const pricingData=${pricingData};\n${script}</script></body></html>`;
 }

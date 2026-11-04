@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import type { OfficialBoard, SoldObservation } from "./ranking-model.ts";
 import { categoryRanking, observedDelta } from "./ranking-model.ts";
+import {marketInfo} from './markets.ts';
 
 export type CategoryBoard = { period_days: number; classified_count: number; unclassified_count: number; categories: ReturnType<typeof categoryRanking> };
 export type RankingReport = {
@@ -13,7 +14,7 @@ export type RankingReport = {
   dashboard?: ReturnType<typeof dashboardData>;
   daily_summary?: DailySummary;
 };
-export type DailySummary = { status: "pending" | "deferred" | "ok" | "unavailable" | "disabled"; provider: "ollama"; model: string; generated_at: string; input_hash: string; text: string; error?: string; report_date?: string; source_generated_at?: string };
+export type DailySummary = { status: "pending" | "deferred" | "ok" | "unavailable" | "disabled"; provider: "ollama"; model: string; generated_at: string; input_hash: string; text: string; error?: string; report_date?: string; source_generated_at?: string;market?:string };
 export function gmvTotals(board?: OfficialBoard) {
   const rows = board?.products || [];
   const valid = rows.filter(p => p.gmv_low !== null && p.gmv_high !== null);
@@ -57,6 +58,7 @@ export async function latestAttempt(output: URL) {
   return null;
 }
 export function dashboardData(report: RankingReport, history: RankingReport[], attempt: Awaited<ReturnType<typeof latestAttempt>> = null) {
+  history=history.filter(r=>r.market===report.market);
   const previous = history.filter(r => r.report_date < report.report_date).at(-1);
   const timeline = [...history.filter(r => r.report_date < report.report_date), report].slice(-14).map(r => ({ date: r.report_date,
     periods: [7,30].map(days => { const b = r.boards.find(b => b.period_days === days); return { days, start_date: b?.start_date, end_date: b?.end_date, ...gmvTotals(b) }; }) }));
@@ -67,7 +69,7 @@ export function dashboardData(report: RankingReport, history: RankingReport[], a
 // 给模型的输入只有确定性统计和少量候选商品；不包含密钥、浏览器信息、页面原始内容。
 export function summaryFacts(report: RankingReport) {
   const money = (value: number | null) => value === null ? "未知" : "$" + value.toLocaleString("en-US",{maximumFractionDigits:2});
-  return { report_date: report.report_date, market: report.market, scope: "新加坡官方7/30天Top200样本，非全站类目总量。GMV为源站$区间，不能推算销量；累计已售不是期间销量。",
+  return { report_date: report.report_date, market: report.market, scope: marketInfo(report.market).name+"官方7/30天Top200样本，非全站类目总量。GMV为源站$区间，不能推算销量；累计已售不是期间销量。",
     status: report.status, failure: report.failure ? "本次采集失败或不完整" : null,
     data_source:report.source, data_scope:report.data_scope,
     observations: report.data_scope==="seller_center_only"?undefined:{ total: report.observations.length, ok: report.observations.filter(o => o.status === "ok" && o.count !== null).length },

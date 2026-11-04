@@ -12,9 +12,9 @@ export async function writeRefreshState(output: URL, state: RefreshState) {
   await rename(temporary,new URL("refresh-status.json",output));
 }
 export function pendingSummary(report: RankingReport): DailySummary {
-  return {status:"pending",provider:"ollama",model:process.env.OLLAMA_MODEL || "deepseek-r1:8b",generated_at:new Date().toISOString(),input_hash:"",text:"",report_date:report.report_date,source_generated_at:report.generated_at};
+  return {status:"pending",provider:"ollama",model:process.env.OLLAMA_MODEL || "deepseek-r1:8b",generated_at:new Date().toISOString(),input_hash:"",text:"",report_date:report.report_date,source_generated_at:report.generated_at,market:report.market};
 }
 export function assertSummaryMatches(report: RankingReport) {
   const summary=report.daily_summary;
-  if (summary && ["pending","deferred","ok"].includes(summary.status) && (summary.report_date!==report.report_date || summary.source_generated_at!==report.generated_at)) throw new Error("AI 总结与本次数据快照不匹配，停止发布。");
+  if (summary && ["pending","deferred","ok"].includes(summary.status) && (summary.report_date!==report.report_date || summary.source_generated_at!==report.generated_at || summary.market!==undefined && summary.market!==report.market)) throw new Error("AI 总结与本次国家或数据快照不匹配，停止发布。");
 }

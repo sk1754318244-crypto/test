@@ -1,3 +1,4 @@
+import {marketInfo} from './markets.ts';
 import { gmvTotals, summaryFacts } from "./dashboard-data.ts";
 import type { RankingReport } from "./dashboard-data.ts";
 
@@ -37,6 +38,6 @@ export function composeAnalysis(report: RankingReport, analysis: Analysis): stri
   const ok=report.observations.filter(o=>o.status==="ok" && o.count!==null).length;
   const missing=report.boards.map(b=>`近 ${b.period_days} 天未归类 ${b.products.filter(p=>!p.category).length} 件`).join("；");
   const comparable=report.observed_delta_boards.map(b=>`${b.period_days} 天观测增量榜有 ${b.products.length} 件可比商品`).join("；");
-  const sales=report.data_scope==="seller_center_only"?"数据仅来自指定新加坡卖家中心热卖榜。该页面未提供累计已售及期间销量字段，不从商城详情补充或推算。":`累计已售成功读取 ${ok}/${report.observations.length} 件候选；未读成功的值不代表零。${comparable || "尚无可比销量基线"}。`;
+  const sales=report.data_scope==="seller_center_only"?`数据仅来自指定${marketInfo(report.market).name}卖家中心热卖榜。该页面未提供累计已售及期间销量字段，不从商城详情补充或推算。`:`累计已售成功读取 ${ok}/${report.observations.length} 件候选；未读成功的值不代表零。${comparable || "尚无可比销量基线"}。`;
   return `【数据概况（程序统计）】\n采集日期：${report.report_date}。\n${overview}\n\n【类目结构（AI 解读）】\n${categoryText}\n\n【商品关注（AI 解读）】\n${productText}\n\n【明日行动（AI 建议）】\n${analysis.actions.map((action,i)=>`${i+1}. ${action}`).join("\n")}\n\n【数据限制（程序统计）】\n${sales}${missing}。以上仅覆盖官方 Top200 样本，非全站市场份额或真实期间销量；GMV 为源站区间。`;
 }

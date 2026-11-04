@@ -9,7 +9,7 @@ async function modalHarness(boards:any[]){
   const dialog={open:false,querySelector:()=>null,showModal(){this.open=true;},close(){this.open=false;events.get('close')?.();},addEventListener:(key:string,fn:Function)=>events.set(key,fn)};
   const close={addEventListener:()=>{},focus:()=>focused++};
   const classes=new Set();
-  const context=createContext({report:{report_date:'2026-11-03',boards},document:{getElementById:(id:string)=>id==='product-detail'?dialog:id==='product-detail-close'?close:content,body:{classList:{add:(c:string)=>classes.add(c),remove:(c:string)=>classes.delete(c)}}},hideProductTooltip:()=>hidden++,productImageSource:()=>'',esc:(x:unknown)=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))});
+  const context=createContext({currentMarket:{name:'新加坡'},report:{report_date:'2026-11-03',boards},document:{getElementById:(id:string)=>id==='product-detail'?dialog:id==='product-detail-close'?close:content,body:{classList:{add:(c:string)=>classes.add(c),remove:(c:string)=>classes.delete(c)}}},hideProductTooltip:()=>hidden++,productImageSource:()=>'',esc:(x:unknown)=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))});
   new Script(await readFile(new URL('./product-modal.js',import.meta.url),'utf8')).runInContext(context);
   return {context,content,dialog,classes,counts:()=>({focused,hidden})};
 }

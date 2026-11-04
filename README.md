@@ -1,4 +1,25 @@
-# TikTok Shop 新加坡商品采集入门
+# TikTok Shop 东南亚五国商品采集
+
+## 国家切换与独立数据
+
+商品榜单和数据大盘支持 **新加坡（SG）、马来西亚（MY）、越南（VN）、泰国（TH）、菲律宾（PH）**。网页“国家 / 地区”下拉框会切换整份国家报告，近 7 天／30 天、类目排行、商品图片、中文译名、CSV 和每日 AI 总结都对应当前国家。所有页面共用原来的账号登录，管理员保持登录规则不变。
+
+各国排名和统计不合并。商品价格保留源站原文及当地币种，GMV 继续标注“源站 $ 区间”，不按汇率换算或推算销量。定价计算器当前仍只支持新加坡，进入计算器时会明确说明并暂停国家切换，不套用新加坡的运费或费率到其他国家。
+
+每日北京时间 **07:30 开始依次刷新五国**；每国采集完成后分析本国数据，失败时保留该国上次有效快照，不影响其余国家继续执行。图片和译名在后台队列补充，不阻塞下一国家采集，任务末尾再合并到各国网页。第一次接入要逐类核对商品，时间较长。当前 Cloudflare 网站展示发布快照，本机采集后仍需重新准备并推送快照才能更新线上。
+
+```sh
+# 单独采集一个国家；不加国家参数的 npm run daily 会按配置刷新五国
+npm run daily -- --market=MY
+# 今日该国两份榜单完整、类目核对中断时续读
+npm run daily -- --market=MY --resume-categories
+# 只重建某国网页或重新分析已有数据
+npm run dashboard -- --market=VN --force-ai
+# 仅从已有快照补充译名和图片缓存，不操作采集浏览器
+npm run products:enrich -- --market=TH --cache-only --from-snapshot
+```
+
+新加坡保留 `output/rankings/latest.html` 和网站 `/` 入口。其他国家本机文件在 `output/rankings/markets/MY/`、`VN/`、`TH/`、`PH/`，各自包含 `latest.json/html`、运行存档、刷新状态和 AI 总结；线上对应 `/my/`、`/vn/`、`/th/`、`/ph/`。图片缓存按国家隔离，翻译缓存只按完整原文标题复用。发布时会核对国家、源站地址、日期窗口、榜单完整性和 AI 绑定，拒绝跨国混用。
 
 ## Cloudflare Pages 网页部署
 
@@ -22,7 +43,7 @@
 
 Cloudflare 的框架预设选择 **None**，构建命令为 `npm run build`，构建输出目录为 `dist`，根目录留空。
 构建只使用已提交的 `site/` 快照，不运行采集器、不调用本机 Ollama，也不需要上传 `.env.local`。
-网站包含商品榜单、数据大盘、已生成的 AI 总结及定价计算器。线上显示实际采集日期；采集、汇率更新和 DeepSeek 联网解读仍在 Mac 本机执行。
+网站包含五国商品榜单、数据大盘、各国已生成的 AI 总结及新加坡定价计算器。线上显示各国实际采集日期；采集、汇率更新和 DeepSeek 联网解读仍在 Mac 本机执行。
 
 本机取得新的有效报告后，运行：
 
@@ -31,16 +52,16 @@ npm run site:prepare
 npm run build
 ```
 
-然后提交并推送 `site/report.json` 和 `site/pricing-reference.json`；Cloudflare 的 Git 集成会重新部署。
+然后提交并推送 `site/report.json`、`site/markets/` 和 `site/pricing-reference.json`；Cloudflare 的 Git 集成会重新部署。
 只发布准备好的快照和静态网页，不要提交 `.env.local`、浏览器会话、日志或整个 `output/`。
 采集失败或榜单不完整时，准备命令会拒绝覆盖线上快照。
 
 ## 当前模式：只分析指定卖家中心榜单
 
-当前数据来源固定为：
+所有国家的数据均来自同一卖家中心榜单，使用对应的 `shop_region` 参数。新加坡入口为：
 https://seller.tiktokshopglobalselling.com/compass/product-analysis/top-selling-products?shop_region=SG
 
-`ranking.config.json` 已设置 `dataSource=seller_center_only`、`collectCumulativeSales=false`。每天北京时间 **07:30** 从这个页面读取近 7/30 天 Top200 及类别筛选数据，保存后由本机 DeepSeek 生成对应总结。**不打开商城商品详情，不补读此前的商城销量，也不将旧销量观测送入 AI。**此页面未提供累计销量及期间销量字段，因此当前入口不展示累计销量/观测增量榜，未知值不当作零。
+`ranking.config.json` 已设置 `dataSource=seller_center_only`、`collectCumulativeSales=false`，以及五国 `markets` 列表。每天北京时间 **07:30** 开始依次从各国榜单读取近 7/30 天 Top200 及类别筛选数据，保存后由本机 DeepSeek 分国生成对应总结。**不打开商城商品详情，不补读此前的商城销量，也不将旧销量观测送入 AI。**此页面未提供累计销量及期间销量字段，因此当前入口不展示累计销量/观测增量榜，未知值不当作零。
 
 当前表格和分析使用商品名、价格范围、评分、店铺、源站排名、GMV 区间、点击次数、点击率及类目筛选归属。商品名和顶部数据来源显示为纯文字，网页导出的榜单 CSV 不再附加来源榜单链接列；少数类目未确认时保留未归类。此前的商城采集存档保留，当前分析不读取其销量字段。
 
