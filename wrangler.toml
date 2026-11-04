@@ -1,0 +1,16 @@
+# Pages Functions protect all routes. Passwords and session secrets never belong here.
+name = "yuanqing888"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-03"
+
+[[d1_databases]]
+binding = "AUTH_DB"
+database_name = "yuanqing-auth"
+database_id = "2375b853-74a6-4c50-b1ab-fb2986d6db2f"
+
+[env.production]
+
+[[env.production.d1_databases]]
+binding = "AUTH_DB"
+database_name = "yuanqing-auth"
+database_id = "2375b853-74a6-4c50-b1ab-fb2986d6db2f"

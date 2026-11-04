@@ -2,6 +2,20 @@
 
 ## Cloudflare Pages 网页部署
 
+### 网站账号登录
+
+网站使用 Cloudflare Pages 服务端 Worker 和 D1 数据库校验登录。未登录时，首页、`latest.html`、榜单数据及其他静态资源都先经过校验，浏览器端不保存账号清单或密码哈希。`AUTH_DB` 未绑定或不可用时，返回错误并停止提供数据。
+
+200 组随机账号的明文清单只保存在本机 `private/`（已排除 Git），所有账号拥有相同的查看权限。先运行 `npm run auth:prepare` 生成带独立盐值的 PBKDF2 密码哈希导入文件 `private/auth-import.sql`，再导入 D1。重复导入保留已有账号；不要把 SQL 或明文密码放进 `dist/`、`site/` 或提交到仓库。
+
+本机通过 `npm run web` 访问 `http://127.0.0.1:8765/` 也需要登录，使用同一批账号并在 `private/auth.sqlite` 保存本地会话。已有的离线 HTML 文件仍是本机报告，直接双击打开不经过 HTTP 登录；需要保密的文件请只保留在自己的电脑。
+
+线上会话有效期 12 小时，使用 HttpOnly、Secure、SameSite=Strict Cookie；退出后服务器撤销会话。登录按账号和 IP 限流，错误提示不区分账号不存在或密码错误。停用账号会立即阻止后续请求：在 D1 执行参数化的 `UPDATE auth_users SET enabled=0 WHERE username=?`，恢复为 `enabled=1`。目前不开放自助注册和改密。
+
+旧版本的 Cloudflare 独立部署网址不会随主站更新而自动变化，已在 Pages 设置中启用 Cloudflare Access 预览访问限制。普通用户只使用 `https://yuanqing888.pages.dev/` 登录；独立部署地址仅供站主管理。生产环境设为 Fail closed，Functions 额度用尽时不回退提供静态数据。
+
+线上绑定记录在 `wrangler.toml`。初始化数据库：`npx wrangler d1 execute AUTH_DB --remote --file private/auth-import.sql --yes`（需先授权 Cloudflare CLI，SQL 只包含哈希）。测试 Pages 运行时可先 `npx wrangler d1 execute AUTH_DB --local --file private/auth-import.sql`，再 `npm run auth:dev`；本地测试数据库与线上 D1 相互独立。
+
 Cloudflare 的框架预设选择 **None**，构建命令为 `npm run build`，构建输出目录为 `dist`，根目录留空。
 构建只使用已提交的 `site/` 快照，不运行采集器、不调用本机 Ollama，也不需要上传 `.env.local`。
 网站包含商品榜单、数据大盘、已生成的 AI 总结及定价计算器。线上显示实际采集日期；采集、汇率更新和 DeepSeek 联网解读仍在 Mac 本机执行。

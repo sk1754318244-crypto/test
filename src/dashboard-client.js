@@ -6,6 +6,22 @@ const money = x => x == null ? '未知' : x >= 10000 ? (x/10000).toFixed(2)+'万
 const range = (low,high) => low == null || high == null ? '区间未完整读取' : '$'+money(low)+'–'+money(high);
 const sellerOnly=report.data_scope==='seller_center_only';
 const sellerSourceUrl='https://seller.tiktokshopglobalselling.com/compass/product-analysis/top-selling-products?shop_region=SG';
+// 登录凭据只在服务端校验，浏览器只读取当前会话账号。
+if(['http:','https:'].includes(location.protocol)){
+  const checkAccount=()=>fetch('/api/auth/session',{cache:'no-store',signal:AbortSignal.timeout(5000)}).then(async response=>{
+    if(response.status===401){location.replace('/login');return;}
+    if(!response.ok)return;
+    const data=await response.json();if(typeof data.username!=='string')return;
+    $('account-name').textContent='已登录：'+data.username;$('account-tools').hidden=false;
+  }).catch(()=>{});
+  checkAccount();setInterval(checkAccount,60000);
+  window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
+  $('logout-button').addEventListener('click',async()=>{
+    $('logout-button').disabled=true;
+    try{const response=await fetch('/api/auth/logout',{method:'POST',signal:AbortSignal.timeout(10000)});if(!response.ok)throw new Error();location.replace('/login');}
+    catch{$('logout-button').textContent='退出失败，点击重试';$('logout-button').disabled=false;}
+  });
+}
 let period = 7, view = 'official', selectedCategory = '', section = 'listings', dashboardView = 'overview', factText = '', liveRefreshState = null, tableHeaders = [], tableRows = [], tableLinks = [];
 // Hash 栏目支持离线打开、浏览器前进/后退和直接链接；不从上次访问记录抢占首页。
 function sectionFromHash() { const root=location.hash.slice(1).split('/')[0];return root==='pricing'?'pricing':['dashboard','overview','categories','daily-analysis'].includes(root)?'dashboard':'listings'; }

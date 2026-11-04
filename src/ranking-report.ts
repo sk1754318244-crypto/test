@@ -23,7 +23,7 @@ export function reportHtml(report: unknown, options: { staticSite?: boolean; pri
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>远擎电商数据管理 · 商品榜单</title><style>${css}</style></head>
 <body data-section="listings"><div class="app"><main>
-<header class="brand-header" style="background-image:url('${brandAsset("header")}')"><h1 id="page-title" tabindex="-1">远擎电商数据管理</h1><p id="meta"></p></header>
+<header class="brand-header" style="background-image:url('${brandAsset("header")}')"><h1 id="page-title" tabindex="-1">远擎电商数据管理</h1><p id="meta"></p><div class="account-tools" id="account-tools" hidden><span id="account-name"></span><button type="button" class="quiet" id="logout-button">退出登录</button></div></header>
 <nav class="section-nav" aria-label="主要栏目">
   <a href="#listings" data-section="listings" aria-current="page"><img class="section-icon" src="${brandAsset("rankings")}" width="48" height="48" alt="" aria-hidden="true"><span class="nav-copy"><strong>商品榜单</strong><span>每日选品与商品明细</span></span></a>
   <a href="#dashboard" data-section="dashboard"><img class="section-icon" src="${brandAsset("dashboard")}" width="48" height="48" alt="" aria-hidden="true"><span class="nav-copy"><strong>数据大盘</strong><span>类目分布与 AI 每日总结</span></span></a>

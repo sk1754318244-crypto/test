@@ -5,6 +5,11 @@ dist/
 *.tsbuildinfo
 .env.local
 
+# Private credentials: never include in Git or published site files.
+/private/
+.wrangler/
+.dev.vars
+
 # Reusable local product media and translation caches; published snapshot embeds the needed data.
 /data/product-translations.json
 /data/product-images.json

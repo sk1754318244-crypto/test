@@ -7,6 +7,8 @@
   },
   "scripts": {
     "build": "node src/site-build.ts",
+    "auth:prepare": "node src/auth-prepare.ts",
+    "auth:dev": "wrangler pages dev dist --port 8787 --ip 127.0.0.1 --binding LOCAL_DEV=true",
     "site:prepare": "node scripts/prepare-site.mjs",
     "start": "node --env-file-if-exists=.env.local src/crawl.ts",
     "sunbrowser": "node --env-file-if-exists=.env.local src/crawl.ts --sunbrowser",
@@ -31,6 +33,7 @@
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/pngjs": "^6.0.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "wrangler": "4.157.0"
   }
 }

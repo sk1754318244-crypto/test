@@ -4,9 +4,13 @@ import { fileURLToPath } from "node:url";
 import { resolve, extname, sep } from "node:path";
 import { freightResearch } from "./freight-research.ts";
 import { atomicJson } from "./pricing-reference.ts";
+import { Readable } from "node:stream";
+import { authGate, secured } from "./auth-worker.ts";
+import { localAuth } from "./auth-local.ts";
 
 const output=new URL("../output/rankings/",import.meta.url),root=fileURLToPath(output).replace(/\/$/,"");
 const port=8765;
+const authDb=localAuth();
 let job:{status:string;step:string;question?:string;result?:unknown;error?:string;started_at?:string;completed_at?:string}={status:"idle",step:"等待联网检索"};
 try{const saved=JSON.parse(await readFile(new URL("freight-research.json",output),"utf8"));if(saved.status==="ok"&&saved.result?.model&&!String(saved.result.model).includes(":cloud"))job=saved;}catch{}
 const types:Record<string,string>={".html":"text/html; charset=utf-8",".json":"application/json; charset=utf-8",".jpg":"image/jpeg",".png":"image/png",".csv":"text/csv; charset=utf-8",".md":"text/plain; charset=utf-8",".xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"};
@@ -14,6 +18,13 @@ const server=createServer(async(req,res)=>{
   const json=(status:number,data:unknown)=>{res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(data));};
   try {
     if(!["127.0.0.1:8765","localhost:8765"].includes(req.headers.host||""))return json(403,{error:"仅允许本机访问"});
+    const headers=new Headers();for(const [key,value] of Object.entries(req.headers))if(value!==undefined)headers.set(key,Array.isArray(value)?value.join('; '):value);
+    const method=req.method || 'GET';
+    const authRequest=new Request('http://'+req.headers.host+(req.url || '/'),{method,headers,...(req.url==='/api/auth/login' && method==='POST'?{body:Readable.toWeb(req),duplex:'half'}:{})} as RequestInit);
+    const gate=await authGate(authRequest,{AUTH_DB:authDb,LOCAL_DEV:true,ASSETS:{fetch:async request=>new Response(request.method==='HEAD'?null:await readFile(new URL('./login.html',import.meta.url),'utf8'),{headers:{'Content-Type':'text/html; charset=utf-8'}})}});
+    if(gate){res.writeHead(gate.status,Object.fromEntries(gate.headers));res.end(Buffer.from(await gate.arrayBuffer()));return;}
+    // 对本机已登录页面也禁用缓存，避免退出后浏览器复用旧响应。
+    const security=secured(new Response(null));for(const [key,value] of security.headers)res.setHeader(key,value);
     const path=new URL(req.url||"/","http://127.0.0.1:8765").pathname;
     if(path==="/api/health" && req.method==="GET")return json(200,{service:"sg-daily",local_ai:true});
     if(path==="/api/freight-research"){
