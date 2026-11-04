@@ -13,7 +13,7 @@ export function reportHtml(report: unknown, options: { staticSite?: boolean; pri
   const sellerOnly=(report as {data_scope?:string})?.data_scope==="seller_center_only";
   const data = JSON.stringify(report).replaceAll("<", "\\u003c");
   const css = ["dashboard.css","pricing.css"].map(file=>readFileSync(new URL(file,import.meta.url),"utf8")).join("\n");
-  const script = ["product-tooltip.js","dashboard-client.js","pricing-client.js"].map(file=>readFileSync(new URL(file,import.meta.url),"utf8")).join("\n");
+  const script = ["product-tooltip.js","product-modal.js","dashboard-client.js","pricing-client.js"].map(file=>readFileSync(new URL(file,import.meta.url),"utf8")).join("\n");
   const config=JSON.parse(readFileSync(new URL("../ranking.config.json",import.meta.url),"utf8"));
   const schedule=JSON.stringify({hour:config.dailyHour,minute:config.dailyMinute,timeZone:config.timeZone}).replaceAll("<","\\u003c");
   const readReference=(path:string)=>{try{return JSON.parse(readFileSync(new URL(path,import.meta.url),"utf8"));}catch{return null;}};
@@ -71,5 +71,10 @@ export function reportHtml(report: unknown, options: { staticSite?: boolean; pri
 ${pricingPanel(String(config.dailyHour).padStart(2,"0")+":"+String(config.dailyMinute).padStart(2,"0"),options.staticSite)}
 <details class="quality"><summary>数据范围与采集质量</summary><div id="quality"></div><p>榜单保留源站排名；GMV 只保留上下界，不估算中点或销量。类目统计仅覆盖上榜样本，不是全站市场份额。${sellerOnly?"数据仅来自指定卖家中心页面；此页未提供累计销量和期间销量，不从商城详情补充。":"累计已售与观测增量只覆盖可读取的候选商品。"}未知值不等于零。统计窗口以 UTC 为准，采集日以北京时间为准。</p></details>
 <footer><div><p>远擎电商数据管理 · 新加坡 TikTok Shop · 数据仅供参考</p><p>${updateNote}</p></div><span id="footer-date"></span></footer>
-</main></div><script>const staticSite=${!!options.staticSite};const report=${data};const dailySchedule=${schedule};const treemap=${treemap.toString()};const calculatePricing=${calculatePricing.toString()};const quoteFreight=${quoteFreight.toString()};const migratePricingDiscount=${migratePricingDiscount.toString()};const pricingData=${pricingData};\n${script}</script></body></html>`;
+</main></div>
+<dialog id="product-detail" class="product-detail" aria-labelledby="product-detail-title">
+  <div class="product-detail-toolbar"><span class="badge">商品详情 · 新加坡</span><button type="button" id="product-detail-close" class="quiet" autofocus aria-label="关闭商品详情">关闭 <span aria-hidden="true">×</span></button></div>
+  <div id="product-detail-content"></div>
+</dialog>
+<script>const staticSite=${!!options.staticSite};const report=${data};const dailySchedule=${schedule};const treemap=${treemap.toString()};const calculatePricing=${calculatePricing.toString()};const quoteFreight=${quoteFreight.toString()};const migratePricingDiscount=${migratePricingDiscount.toString()};const pricingData=${pricingData};\n${script}</script></body></html>`;
 }

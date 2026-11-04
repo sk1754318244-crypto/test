@@ -202,13 +202,14 @@ function drawTable() {
       const image=productImageSource(product);
       return '<td class="rank-image-cell"><div class="rank-image"><span>'+esc(c)+'</span>'+(image?'<img src="'+esc(image)+'" width="52" height="52" alt="'+esc(product.name)+' 商品图片" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'<span class="product-image-missing" aria-label="商品图片暂缺">暂无图片</span>')+'</div></td>';
     }
-    if(product && j===1)return '<td><span class="product-name" tabindex="0" data-name-index="'+i+'">'+esc(c)+'</span></td>';
+    if(product && j===1)return '<td><button type="button" class="product-name" data-name-index="'+i+'" aria-haspopup="dialog" aria-controls="product-detail">'+esc(c)+'</button></td>';
     return '<td>'+esc(c)+'</td>';
   }).join('')+'</tr>').join('');
   document.querySelectorAll('.rank-image img').forEach(image=>image.addEventListener('error',()=>{const missing=document.createElement('span');missing.className='product-image-missing';missing.textContent='暂无图片';missing.setAttribute('aria-label','商品图片暂缺');image.replaceWith(missing);}));
   document.querySelectorAll('.product-name').forEach(target=>{
     const product=displayedProducts[Number(target.dataset.nameIndex)];
     target.dataset.translation=product.name_zh || '';
+    target.addEventListener('click',()=>openProductDetail(product,board(),target));
   });
   $('empty').hidden=tableRows.length>0;
   $('row-count').textContent=tableRows.length+' 条'+(selectedCategory?' · '+selectedCategory:'');

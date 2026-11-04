@@ -10,6 +10,7 @@ function hideProductTooltip(){
   productTooltip.classList.remove('visible');productTooltip.setAttribute('aria-hidden','true');
 }
 function queueProductTooltip(target){
+  if(document.getElementById('product-detail')?.open)return;
   hideProductTooltip();productTooltipTarget=target;
   productTooltipTimer=setTimeout(()=>{
     if(productTooltipTarget!==target || !target.isConnected)return;
