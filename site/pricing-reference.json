@@ -1,13 +1,66 @@
 {
-  "checked_at": "2026-11-03T23:37:49.257Z",
+  "checked_at": "2026-11-04T07:03:57.990Z",
   "fx": {
     "base": "CNY",
     "quote": "SGD",
-    "rate": 0.19140587616039811,
-    "inverse": 5.2245,
-    "rate_date": "2026-11-03",
-    "fetched_at": "2026-11-03T23:37:49.540Z",
+    "rate": 0.19130334972165364,
+    "inverse": 5.2273,
+    "rate_date": "2026-11-04",
+    "fetched_at": "2026-11-04T07:03:59.422Z",
     "source": "中国货币网 · 人民币汇率中间价",
     "source_url": "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/ccpr.json"
-  }
+  },
+  "rates": {
+    "SGD": {
+      "base": "CNY",
+      "quote": "SGD",
+      "rate": 0.19130334972165364,
+      "inverse": 5.2273,
+      "rate_date": "2026-11-04",
+      "fetched_at": "2026-11-04T07:03:59.422Z",
+      "source": "中国货币网 · 人民币汇率中间价",
+      "source_url": "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/ccpr.json"
+    },
+    "MYR": {
+      "base": "CNY",
+      "quote": "MYR",
+      "rate": 0.61142,
+      "inverse": 1.635536946779628,
+      "rate_date": "2026-11-04",
+      "fetched_at": "2026-11-04T07:03:59.487Z",
+      "source": "Frankfurter · 多来源参考汇率",
+      "source_url": "https://api.frankfurter.dev/v2/rates?base=CNY&quotes=SGD,MYR,VND,THB,PHP"
+    },
+    "VND": {
+      "base": "CNY",
+      "quote": "VND",
+      "rate": 3865.67,
+      "inverse": 0.00025868736855448084,
+      "rate_date": "2026-11-04",
+      "fetched_at": "2026-11-04T07:03:59.488Z",
+      "source": "Frankfurter · 多来源参考汇率",
+      "source_url": "https://api.frankfurter.dev/v2/rates?base=CNY&quotes=SGD,MYR,VND,THB,PHP"
+    },
+    "THB": {
+      "base": "CNY",
+      "quote": "THB",
+      "rate": 5.0667,
+      "inverse": 0.19736712258471983,
+      "rate_date": "2026-11-04",
+      "fetched_at": "2026-11-04T07:03:59.488Z",
+      "source": "Frankfurter · 多来源参考汇率",
+      "source_url": "https://api.frankfurter.dev/v2/rates?base=CNY&quotes=SGD,MYR,VND,THB,PHP"
+    },
+    "PHP": {
+      "base": "CNY",
+      "quote": "PHP",
+      "rate": 9.5288,
+      "inverse": 0.10494500881538074,
+      "rate_date": "2026-11-04",
+      "fetched_at": "2026-11-04T07:03:59.488Z",
+      "source": "Frankfurter · 多来源参考汇率",
+      "source_url": "https://api.frankfurter.dev/v2/rates?base=CNY&quotes=SGD,MYR,VND,THB,PHP"
+    }
+  },
+  "fx_errors": {}
 }

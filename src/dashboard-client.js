@@ -41,7 +41,7 @@ function renderSection(event) {
   dashboardView=dashboardViewFromHash();
   const isDashboard=section==='dashboard';
   $('market-select').disabled=section==='pricing';
-  $('market-note').textContent=section==='pricing'?'定价计算器当前仅支持新加坡；国家切换用于商品榜单与数据大盘。':'各国榜单独立统计，价格保留源站当地币种。';
+  $('market-note').textContent=section==='pricing'?'定价站点在计算器内选择；切换定价站点会清空当前输入。':'各国榜单独立统计，价格保留源站当地币种。';
   document.body.dataset.section=section;
   $('dashboard-panel').hidden=!isDashboard;
   $('products').hidden=section!=='listings';

@@ -7,11 +7,12 @@ import { atomicJson } from "./pricing-reference.ts";
 import { Readable } from "node:stream";
 import { authGate, secured } from "./auth-worker.ts";
 import { localAuth } from "./auth-local.ts";
+import {marketInfo} from './markets.ts';
 
 const output=new URL("../output/rankings/",import.meta.url),root=fileURLToPath(output).replace(/\/$/,"");
 const port=8765;
 const authDb=localAuth();
-let job:{status:string;step:string;question?:string;result?:unknown;error?:string;started_at?:string;completed_at?:string}={status:"idle",step:"等待联网检索"};
+let job:{status:string;step:string;market?:string;question?:string;result?:unknown;error?:string;started_at?:string;completed_at?:string}={status:"idle",step:"等待联网检索"};
 try{const saved=JSON.parse(await readFile(new URL("freight-research.json",output),"utf8"));if(saved.status==="ok"&&saved.result?.model&&!String(saved.result.model).includes(":cloud"))job=saved;}catch{}
 const types:Record<string,string>={".html":"text/html; charset=utf-8",".json":"application/json; charset=utf-8",".jpg":"image/jpeg",".png":"image/png",".csv":"text/csv; charset=utf-8",".md":"text/plain; charset=utf-8",".xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"};
 const server=createServer(async(req,res)=>{
@@ -34,8 +35,9 @@ const server=createServer(async(req,res)=>{
       if(job.status==="running")return json(409,job);
       let body="";for await(const chunk of req){body+=chunk;if(body.length>4096)return json(413,{error:"问题过长"});}
       const input=JSON.parse(body||"{}");if(typeof input.question!=="string"||!input.question.trim()||input.question.length>180)return json(400,{error:"请输入不超过180字的物流问题"});
-      const question=input.question.trim();job={status:"running",step:"准备联网检索",question,started_at:new Date().toISOString()};json(202,job);
-      void freightResearch(question,{onStep:step=>{job={...job,step};}}).then(async result=>{job={...job,status:"ok",step:"联网检索与本机解读已完成",result,completed_at:new Date().toISOString()};await atomicJson(new URL("freight-research.json",output),job);}).catch(error=>{job={...job,status:"failed",step:"本次解读未完成",error:error instanceof Error?error.message:"未知错误",completed_at:new Date().toISOString()};});return;
+      let market:string;try{market=marketInfo(input.market??'SG').code;}catch{return json(400,{error:'请选择有效站点'});}
+      const question=input.question.trim();job={status:"running",step:"准备联网检索",market,question,started_at:new Date().toISOString()};json(202,job);
+      void freightResearch(question,{market,onStep:step=>{job={...job,step};}}).then(async result=>{job={...job,status:"ok",step:"联网检索与本机解读已完成",result,completed_at:new Date().toISOString()};await atomicJson(new URL("freight-research.json",output),job);}).catch(error=>{job={...job,status:"failed",step:"本次解读未完成",error:error instanceof Error?error.message:"未知错误",completed_at:new Date().toISOString()};});return;
     }
     if(!["GET","HEAD"].includes(req.method||""))return json(405,{error:"方法不支持"});
     const relative=decodeURIComponent(path==="/"?"/latest.html":path);
