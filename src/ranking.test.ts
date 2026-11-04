@@ -32,6 +32,7 @@ test("二维码交互失败后仍按源站实际分页收齐榜单，不对剩�
   const source = new OfficialRankSource(page);
   source.firstPage = async () => {};
   source.ready = async () => rows[pageIndex]!;
+  source.rowImages = async () => rows[pageIndex]!.map(()=>null);
   source.qr = async () => { qrAttempts++; throw new Error("二维码点击超时"); };
   const result = await source.collect(5, true);
   assert.equal(qrAttempts, 1);

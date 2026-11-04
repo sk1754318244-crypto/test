@@ -20,7 +20,8 @@
     "schedule:status": "node src/schedule.ts status",
     "schedule:remove": "node src/schedule.ts remove",
     "check": "tsc --noEmit",
-    "test": "node --test src/*.test.ts"
+    "test": "node --test src/*.test.ts",
+    "products:enrich": "node --env-file-if-exists=.env.local src/product-enrichment.ts"
   },
   "dependencies": {
     "jsqr": "^1.4.0",

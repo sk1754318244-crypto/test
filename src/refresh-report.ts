@@ -1,3 +1,4 @@
+import { attachProductDetails } from "./product-details.ts";
 import { writeFile, rename } from "node:fs/promises";
 import type { RankingReport } from "./dashboard-data.ts";
 import { reportHtml } from "./ranking-report.ts";
@@ -6,6 +7,7 @@ import { assertSummaryMatches } from "./refresh-state.ts";
 
 // 发布新数据时先清除旧 AI，生成完成后再发布与同一快照绑定的新总结。
 export async function saveRefreshReport(report: RankingReport, runDir: URL, output: URL, publish: boolean) {
+  report=await attachProductDetails(report);
   assertSummaryMatches(report);
   const json=JSON.stringify(report,null,2),html=reportHtml(report);
   await writeFile(new URL("report.tmp",runDir),json,"utf8");

@@ -64,7 +64,7 @@ const scheduleLabel=staticSite?'线上数据快照：本机采集完成后重新
 refreshLabel.textContent=scheduleLabel;
 if (sellerOnly) {
   const label=document.createElement('p');label.id='source-label';label.className='muted';
-  label.append('数据来源：');const a=document.createElement('a');a.href=sellerSourceUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent='新加坡卖家中心 · TikTok 热卖商品榜';label.append(a);refreshLabel.after(label);
+  label.textContent='数据来源：新加坡卖家中心 · TikTok 热卖商品榜';refreshLabel.after(label);
 }
 let checkingRefresh=false, reloadTimer=null;
 function pricingPreventsReload() { return section==='pricing' || document.body.dataset.pricingEditing==='true'; }
@@ -100,7 +100,7 @@ async function checkRefresh() {
     if (dataResponse.ok) {
       const latest=await dataResponse.json();
       const attempt=r=>r.dashboard?.latest_attempt?.generated_at || '';
-      if (latest.market==='SG' && latest.schema_version===1 && (latest.generated_at!==report.generated_at || summaryVersion(latest)!==summaryVersion(report) || attempt(latest)!==attempt(report))) {
+      if (latest.market==='SG' && latest.schema_version===1 && (latest.generated_at!==report.generated_at || summaryVersion(latest)!==summaryVersion(report) || attempt(latest)!==attempt(report) || (latest.product_details_version && latest.product_details_version!==report.product_details_version))) {
         requestReportReload();
       }
     }
@@ -162,34 +162,54 @@ function drawAI() {
   $('ai-meta').textContent=s?.status==='ok'?'分析 '+report.report_date+' 数据 · '+s.model+' · '+new Date(s.generated_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' 生成':'基于当前有效快照；概览页提供可核对的统计摘要。';
   $('ai-summary').textContent=!matches?'这份总结不属于当前数据快照，已停止展示，请重新生成。':s?.status==='deferred'?'本批详情已保存。当前为人工分批补读模式，待补读结束后生成最终总结；也可随时用下方命令分析当前已取得的数据。':s?.status==='pending'?'本次数据已采集完成，DeepSeek 正在基于这份新快照生成总结。本机 latest 网页会自动检查并更新结果；离线文件请稍后刷新。':s?.status==='ok'?s.text:s?.status==='disabled'?'AI 总结已关闭。可在 .env.local 启用 AI_SUMMARY_ENABLED=true 后运行生成命令。':'本次没有可用的 AI 总结。请确认 Ollama 已启动且已下载本机模型，再运行下方命令。'+(s?.error?'\n原因：'+s.error:'');
 }
+function productImageSource(product) {
+  if(product.image_data && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(product.image_data))return product.image_data;
+  try {const url=new URL(product.image_url);if(url.protocol==='https:' && !url.username && !url.password && ['ibyteimg.com','byteimg.com','tiktokcdn.com','tiktokcdn-us.com','tiktokcdn-eu.com'].some(host=>url.hostname===host || url.hostname.endsWith('.'+host)))return url.href;}catch{}
+  return '';
+}
 function drawTable() {
   if (sellerOnly && !['official','categories'].includes(view)) view='official';
   tableLinks=[];
+  const displayedProducts=[];
+  if(typeof hideProductTooltip==='function')hideProductTooltip();
   const b=board(), query=$('query').value.trim().toLocaleLowerCase();
   const matches=p=>(!selectedCategory || (p.category || '未归类')===selectedCategory) && [p.name,p.shop,p.category].join(' ').toLocaleLowerCase().includes(query);
   const delta=d=>d?.value==null?(d?.status==='counter_decreased'?'计数下降':'缺少基线'):(d.approximate?'约 ':'')+num(d.value);
   if(view==='official'){
     tableHeaders=['源站排名','商品','价格范围','GMV 区间（源站 $）','点击次数（源站区间）','点击率（源站区间）','店铺','一级类目','评分'];
-    const products=(b?.products || []).filter(matches);tableLinks=products.map(p=>sellerOnly?sellerSourceUrl:safeProductUrl(p.product_url));
+    const products=(b?.products || []).filter(matches);displayedProducts.push(...products);tableLinks=products.map(p=>sellerOnly?sellerSourceUrl:safeProductUrl(p.product_url));
     tableRows=products.map(p=>[p.rank,p.name,p.price_range,p.gmv_text,p.clicks_text,p.ctr_text,p.shop,p.category || '未归类',p.rating || '未知']);
-    $('table-note').textContent='近 '+period+' 天'+(sellerOnly?'卖家中心':'官方')+'热卖榜，按源站顺序展示；GMV、点击次数和点击率保留原文区间，不推算销量。'+(sellerOnly?' 商品名链接指向来源榜单。':'');
+    $('table-note').textContent='近 '+period+' 天'+(sellerOnly?'卖家中心':'官方')+'热卖榜，按源站顺序展示；GMV、点击次数和点击率保留原文区间，不推算销量。';
   } else if(view==='categories'){
     tableHeaders=['商品数排名','一级类目','上榜商品数','样本 GMV 区间（源站 $）','最好源站排名'];
     tableRows=(categories()?.categories || []).filter(p=>(!selectedCategory || p.category===selectedCategory)&&p.category.toLocaleLowerCase().includes(query)).map(p=>[p.rank,p.category,p.listed_products,range(p.gmv_low_sum,p.gmv_high_sum),p.best_source_rank]);
     $('table-note').textContent='按当前 Top200 样本的上榜商品数排序；不是全站类目销售排名。';
   } else if(view==='cumulative') {
     tableHeaders=['候选排名','商品','累计已售原文','7 天观测增量','30 天观测增量','店铺','一级类目'];
-    const products=(report.cumulative_board || []).filter(matches);tableLinks=products.map(p=>safeProductUrl(p.product_url));
+    const products=(report.cumulative_board || []).filter(matches);displayedProducts.push(...products);tableLinks=products.map(p=>safeProductUrl(p.product_url));
     tableRows=products.map(p=>[p.rank,p.name,p.sold_text,delta(p.delta_7d),delta(p.delta_30d),p.shop,p.category || '未归类']);
     $('table-note').textContent='两个窗口候选合并后的累计已售榜，不随 7/30 天按钮变化。不是全站累计销量排名。';
   } else {
     tableHeaders=['候选排名','商品',period+' 天观测增量','累计已售原文','店铺','一级类目'];
-    const products=(report.observed_delta_boards.find(p=>p.period_days===period)?.products || []).filter(matches);tableLinks=products.map(p=>safeProductUrl(p.product_url));
+    const products=(report.observed_delta_boards.find(p=>p.period_days===period)?.products || []).filter(matches);displayedProducts.push(...products);tableLinks=products.map(p=>safeProductUrl(p.product_url));
     tableRows=products.map(p=>[p.rank,p.name,delta(period===7?p.delta_7d:p.delta_30d),p.sold_text,p.shop,p.category || '未归类']);
     $('table-note').textContent='累计计数与 '+period+' 天前同商品观测值的差，仅排序有基线的候选；不是官方期间销量。';
   }
   $('table-head').innerHTML='<tr>'+tableHeaders.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr>';
-  $('table-body').innerHTML=tableRows.map((r,i)=>'<tr>'+r.map((c,j)=>'<td>'+(j===1 && tableLinks[i]?'<a target="_blank" rel="noopener noreferrer" href="'+esc(tableLinks[i])+'">'+esc(c)+'</a>':esc(c))+'</td>').join('')+'</tr>').join('');
+  $('table-body').innerHTML=tableRows.map((r,i)=>'<tr>'+r.map((c,j)=>{
+    const product=displayedProducts[i];
+    if(product && j===0){
+      const image=productImageSource(product);
+      return '<td class="rank-image-cell"><div class="rank-image"><span>'+esc(c)+'</span>'+(image?'<img src="'+esc(image)+'" width="52" height="52" alt="'+esc(product.name)+' 商品图片" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'<span class="product-image-missing" aria-label="商品图片暂缺">暂无图片</span>')+'</div></td>';
+    }
+    if(product && j===1)return '<td><span class="product-name" tabindex="0" data-name-index="'+i+'">'+esc(c)+'</span></td>';
+    return '<td>'+esc(c)+'</td>';
+  }).join('')+'</tr>').join('');
+  document.querySelectorAll('.rank-image img').forEach(image=>image.addEventListener('error',()=>{const missing=document.createElement('span');missing.className='product-image-missing';missing.textContent='暂无图片';missing.setAttribute('aria-label','商品图片暂缺');image.replaceWith(missing);}));
+  document.querySelectorAll('.product-name').forEach(target=>{
+    const product=displayedProducts[Number(target.dataset.nameIndex)];
+    target.dataset.translation=product.name_zh || '';
+  });
   $('empty').hidden=tableRows.length>0;
   $('row-count').textContent=tableRows.length+' 条'+(selectedCategory?' · '+selectedCategory:'');
   $('clear-list-category').hidden=!selectedCategory;

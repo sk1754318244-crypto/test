@@ -5,6 +5,7 @@ import type { Page } from "playwright";
 import { connectSunBrowser } from "./browser.ts";
 import { pageIssue } from "./page-state.ts";
 import { parseRankRow } from "./ranking-model.ts";
+import { safeImageUrl } from "./product-details.ts";
 import type { OfficialBoard, RankedProduct } from "./ranking-model.ts";
 
 export const rankSourceUrl = "https://seller.tiktokshopglobalselling.com/compass/product-analysis/top-selling-products?shop_region=SG";
@@ -211,6 +212,14 @@ export class OfficialRankSource {
     return src ? decodeProductQr(src) : null;
   }
 
+  async rowImages():Promise<(string|null)[]> {
+    const urls=await this.page.locator('tbody tr').evaluateAll(rows=>rows.filter(row=>row.querySelectorAll('td').length===8).map(row=>{
+      const image=row.querySelector('td:nth-child(2) img') as HTMLImageElement|null;
+      return image?.getAttribute('src') || image?.getAttribute('data-src') || image?.currentSrc || '';
+    }));
+    return urls.map(safeImageUrl);
+  }
+
   async collect(limit: number, withQr: boolean, onPage?: (pageNumber: number, count: number) => void, knownLinks = new Map<string, {id: string; url: string}>()) {
     await this.firstPage();
     const products: RankedProduct[] = [];
@@ -219,6 +228,7 @@ export class OfficialRankSource {
     const seenPages = new Set<string>();
     for (let pageNumber = 1; pageNumber <= 100 && products.length < limit; pageNumber++) {
       const cells = await this.ready();
+      const images = await this.rowImages();
       if (!cells.length) break;
       const signature = JSON.stringify(cells);
       if (seenPages.has(signature)) throw new Error("分页内容重复，未发布不完整的排行榜。");
@@ -231,6 +241,7 @@ export class OfficialRankSource {
       if (offset !== products.length) throw new Error("分页序号不连续，停止采集。");
       for (let index = 0; index < cells.length && products.length < limit; index++) {
         const product = parseRankRow(cells[index]!, offset + index + 1);
+        product.image_url=images[index] || null;
         if (withQr) {
           try {
             const link = knownLinks.get(product.key) || (qrAvailable ? await this.qr(index) : null);
@@ -254,7 +265,7 @@ export class OfficialRankSource {
     return { products, expectedCount, complete: products.length === expectedCount && expectedCount > 0 };
   }
 
-  async board(days: number, limit: number, previous?: OfficialBoard): Promise<OfficialBoard> {
+  async board(days: number, limit: number, previous?: OfficialBoard, withQr=true): Promise<OfficialBoard> {
     await this.resetCategory();
     const totalTab=this.page.getByRole("tab", { name: "总榜", exact: true });
     await totalTab.click({ force: true, timeout: 5000 });
@@ -265,7 +276,7 @@ export class OfficialRankSource {
     if (previous?.qr_binding_version === 2 && previous.start_date === dates.start && previous.end_date === dates.end) {
       for (const p of previous.products) if (p.product_id && p.product_url && previous.products.filter(other => other.key === p.key).length === 1) known.set(p.key, { id: p.product_id, url: p.product_url });
     }
-    const data = await this.collect(limit, true, (n, count) => console.log(`${days} 天官方榜：第 ${n} 页，已读取 ${count} 件。`), known);
+    const data = await this.collect(limit, withQr, (n, count) => console.log(`${days} 天官方榜：第 ${n} 页，已读取 ${count} 件。`), known);
     if (!data.complete) throw new Error(`${days} 天榜单只读到 ${data.products.length}/${data.expectedCount} 件。`);
     const ids = data.products.map(p => p.product_id).filter(Boolean);
     const duplicates = new Set(ids.filter((id, index) => ids.indexOf(id) !== index));

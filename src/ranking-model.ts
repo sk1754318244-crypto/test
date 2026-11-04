@@ -5,6 +5,7 @@ export type RankedProduct = {
   gmv_text: string; gmv_low: number | null; gmv_high: number | null;
   clicks_text: string; ctr_text: string; source_rank_text: string;
   product_id: string | null; product_url: string | null; category: string | null;
+  image_url?: string | null; image_data?: string | null; name_zh?: string | null;
 };
 export type OfficialBoard = {
   period_days: number; start_date: string; end_date: string; source_timezone: "UTC";

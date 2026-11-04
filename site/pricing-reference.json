@@ -1,12 +1,12 @@
 {
-  "checked_at": "2026-11-03T02:46:24.612Z",
+  "checked_at": "2026-11-03T23:37:49.257Z",
   "fx": {
     "base": "CNY",
     "quote": "SGD",
     "rate": 0.19140587616039811,
     "inverse": 5.2245,
     "rate_date": "2026-11-03",
-    "fetched_at": "2026-11-03T02:46:24.814Z",
+    "fetched_at": "2026-11-03T23:37:49.540Z",
     "source": "中国货币网 · 人民币汇率中间价",
     "source_url": "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/ccpr.json"
   }

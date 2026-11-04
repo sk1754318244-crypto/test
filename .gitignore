@@ -4,3 +4,8 @@ dist/
 .browser-profile/
 *.tsbuildinfo
 .env.local
+
+# Reusable local product media and translation caches; published snapshot embeds the needed data.
+/data/product-translations.json
+/data/product-images.json
+/data/.product-*.lock

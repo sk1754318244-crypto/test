@@ -1,7 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { attachProductDetails } from "../src/product-details.ts";
 
 const root = new URL("../", import.meta.url);
-const report = JSON.parse(await readFile(new URL("output/rankings/latest.json", root), "utf8"));
+const report = await attachProductDetails(JSON.parse(await readFile(new URL("output/rankings/latest.json", root), "utf8")));
 if (report.schema_version !== 1 || report.market !== "SG" || report.data_scope !== "seller_center_only" || !report.coverage?.official_boards_complete) {
   throw new Error("仅发布已完整采集的新加坡卖家中心榜单，请先检查本机最新报告。");
 }

@@ -1,3 +1,4 @@
+import { attachProductDetails } from "./product-details.ts";
 import { readFile, writeFile, rename } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dashboardData, latestAttempt, loadHistory } from "./dashboard-data.ts";
@@ -19,7 +20,7 @@ try {
   await lock.writeFile(JSON.stringify({pid:process.pid,started_at:new Date().toISOString()}));
   const input=JSON.parse(await readFile(new URL("latest.json",output),"utf8")) as RankingReport;
   const config=JSON.parse(await readFile(new URL("../ranking.config.json",import.meta.url),"utf8"));
-  const report=config.dataSource==="seller_center_only"?sellerOnlyReport(input):input;
+  let report=await attachProductDetails(config.dataSource==="seller_center_only"?sellerOnlyReport(input):input);
   report.dashboard = dashboardData(report,await loadHistory(output,report.report_date),await latestAttempt(output));
   if (!process.argv.includes("--no-ai")) {
     if (process.argv.includes("--force-ai") || report.daily_summary?.status!=="ok") {

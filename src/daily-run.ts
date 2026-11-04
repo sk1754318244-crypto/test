@@ -10,4 +10,5 @@ async function run(file:string,args:string[]=[]) {
 // 汇率先刷新且与卖家中心登录无关；汇率异常不会阻止原榜单任务。
 const fx=await run("src/pricing-refresh.ts");
 const ranking=await run("src/daily.ts",process.argv.slice(2));
-process.exitCode=ranking||fx;
+const details=(ranking===0 || ranking===2)?await run("src/product-enrichment.ts",["--daily"]):0;
+process.exitCode=ranking||fx||details;

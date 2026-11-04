@@ -13,7 +13,7 @@ export function reportHtml(report: unknown, options: { staticSite?: boolean; pri
   const sellerOnly=(report as {data_scope?:string})?.data_scope==="seller_center_only";
   const data = JSON.stringify(report).replaceAll("<", "\\u003c");
   const css = ["dashboard.css","pricing.css"].map(file=>readFileSync(new URL(file,import.meta.url),"utf8")).join("\n");
-  const script = ["dashboard-client.js","pricing-client.js"].map(file=>readFileSync(new URL(file,import.meta.url),"utf8")).join("\n");
+  const script = ["product-tooltip.js","dashboard-client.js","pricing-client.js"].map(file=>readFileSync(new URL(file,import.meta.url),"utf8")).join("\n");
   const config=JSON.parse(readFileSync(new URL("../ranking.config.json",import.meta.url),"utf8"));
   const schedule=JSON.stringify({hour:config.dailyHour,minute:config.dailyMinute,timeZone:config.timeZone}).replaceAll("<","\\u003c");
   const readReference=(path:string)=>{try{return JSON.parse(readFileSync(new URL(path,import.meta.url),"utf8"));}catch{return null;}};

@@ -160,3 +160,15 @@ footer { display: flex; justify-content: space-between; gap: 16px; margin-top: 3
   html { scroll-behavior: auto; }
   .tile { transition: none; }
 }
+/* 商品图片与悬停译名使用现有远擎配色。浮窗挂在 body，避开表格滚动区域裁切。 */
+.rank-image-cell { min-width: 118px; }
+.rank-image { display: flex; gap: 12px; align-items: center; }
+.rank-image>span:first-child { min-width: 22px; }
+.rank-image img, .product-image-missing { width: 52px; height: 52px; flex: 0 0 52px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); object-fit: contain; }
+.product-image-missing { display: grid; place-items: center; color: var(--muted); font-size: 10px; text-align: center; }
+.product-name { cursor: default; border-radius: 3px; }
+.product-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.product-tooltip { position: fixed; z-index: 1000; pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity .2s ease, transform .2s ease; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 8px 28px rgba(46,46,64,.14); font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.product-tooltip.visible { opacity: 1; transform: translateY(0); }
+.product-tooltip-label { display: block; color: var(--accent); font-size: 11px; font-weight: 600; margin-bottom: 4px; }
+@media(prefers-reduced-motion:reduce) { .product-tooltip { transition: none; transform: none; } }
