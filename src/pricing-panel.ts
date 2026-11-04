@@ -10,7 +10,7 @@ export function pricingPanel(scheduleTime="07:30", staticSite=false,code='SG') {
     <form id="pricing-form" class="panel pricing-parameters" autocomplete="off" novalidate>
       <div class="section-head"><h2>定价参数</h2><span class="badge" id="pricing-market-badge">${market.name} · ${currency}</span></div>
       <p class="pricing-intro muted">填写单件成本与目标利润，试算<span id="pricing-target-name">${market.name}</span>站售价。${staticSite?"汇率为已发布参考值，可切换手动填写结算汇率":"汇率每天北京时间 "+scheduleTime+" 更新"}；平台费率按实际填写。</p>
-      <label class="pricing-field" for="price-market"><span>定价站点 / 售价币种</span><select id="price-market" name="market">${MARKETS.map(m=>`<option value="${m.code}" ${m.code===code?'selected':''}>${m.name} · ${m.currency}</option>`).join('')}</select></label><p class="fine">切换定价站点会清空当前输入，已保存模板保留。缺少本国官方头程价卡时暂停报价。</p>
+      <label class="pricing-field" for="price-market"><span>定价站点 / 售价币种</span><select id="price-market" name="market">${MARKETS.map(m=>`<option value="${m.code}" ${m.code===code?'selected':''}>${m.name} · ${m.currency}</option>`).join('')}</select></label><p class="fine">切换定价站点会清空当前输入，已保存模板保留。官方价卡缺失或存在冲突时暂停报价。</p>
       <div class="pricing-template-bar"><label for="pricing-template">已保存模板<select id="pricing-template"><option value="">选择模板</option></select></label><button type="button" id="pricing-load">载入</button><button type="button" id="pricing-delete">删除模板</button></div>
       <label class="pricing-field" for="price-name"><span>模板名称</span><input id="price-name" maxlength="64" placeholder="例如：宠物玩具 · 达人带货"></label>
       <p id="pricing-storage" class="fine" role="status">刷新会清空输入，已保存模板保留且需手动载入；使用计算器时暂停自动重载。不会上传数据。</p>
@@ -37,7 +37,20 @@ export function pricingPanel(scheduleTime="07:30", staticSite=false,code='SG') {
           ${numberField("withdrawalRate", "提现手续费率", "%", 'max="100"')}
           ${numberField("affiliateRate", "达人佣金费率", "%", 'max="100"')}
           ${numberField("campaignRate", "活动费率", "%", 'max="100"')}
-        </div><p class="fine">以下费用统一按折后成交价计提，按店铺实际账单填写。不适用项目填 0；其他实际支出计入其他成本。</p>
+          <div class="pricing-field official-tax-summary"><span>官方税费（只读 · 随站点切换）</span><div class="official-tax-value"><strong id="pricing-goods-tax-label"></strong><span id="pricing-service-tax-label"></span></div></div>
+        </div><p class="fine">五项费率按本次商品成交价测算，按实际账单填写。不适用项目填 0；买家运费等不同计费基数需另核对。平台费已含税时不重复补税。</p>
+        <section class="pricing-tax-settings" aria-label="官方税费与试算口径">
+          <div class="section-head"><h3>税费试算设置</h3><span class="fine" id="pricing-tax-checked"></span></div>
+          <div class="pricing-grid">
+            <label class="pricing-field" for="price-taxGoodsRule"><span>商品税种 / 适用规则</span><select id="price-taxGoodsRule" name="taxGoodsRule"><option value="">请选择适用税种</option></select></label>
+            <label class="pricing-field" for="price-taxGoodsMode"><span>商品税的含税口径</span><select id="price-taxGoodsMode" name="taxGoodsMode"><option value="">请选择计税口径</option><option value="included">计入商家成本（价内扣税）</option><option value="outside">商品价外由买家另付税额</option><option value="excluded">本次不纳入（已另计或不适用，需核对）</option></select></label>
+            <div id="pricing-import-tax-base" hidden>${numberField('taxImportBase','已核定进口计税基础（非采购价）',currency)}</div>
+            <label class="pricing-field" for="price-taxServiceMode"><span>平台佣金、交易手续费的税口径</span><select id="price-taxServiceMode" name="taxServiceMode"><option value="">请选择费率是否已含税</option><option value="included">输入费率已含税，不重复加收</option><option value="exclusive">输入费率未含税，另加官方服务税</option></select></label>
+            <label class="pricing-field" for="price-taxConfirmed"><span>适用条件确认</span><select id="price-taxConfirmed" name="taxConfirmed"><option value="">请先核对下方官方规则</option><option value="confirmed">已按商品类目、货值和账单核对</option></select></label>
+          </div>
+          <div class="pricing-tax-notes"><div><h4>商品税依据</h4><p id="pricing-goods-tax-note" class="fine"></p><div id="pricing-goods-tax-sources" class="tax-source-links"></div></div><div><h4>平台服务税依据</h4><p id="pricing-service-tax-note" class="fine"></p><div id="pricing-service-tax-sources" class="tax-source-links"></div></div></div>
+          <p class="fine">商品价内税按税额与含税价的比例分离；进口税使用你填写的已核定计税基础。平台补税仅作用于税前平台佣金和交易手续费，提现、达人及活动费需填实际含税费率。未涵盖的关税、固定订单费等计入其他成本，不把该工具视作报关结算单。</p>
+        </section>
       </fieldset>
       <div class="pricing-actions"><button type="button" id="pricing-save">保存为模板</button><button type="button" id="pricing-reset" class="quiet">清空输入</button><button type="submit" class="active" id="pricing-calculate">计算售价</button></div>
       <p id="pricing-template-status" role="status" class="fine"></p>
@@ -47,14 +60,15 @@ export function pricingPanel(scheduleTime="07:30", staticSite=false,code='SG') {
       <p id="pricing-error" role="alert" class="pricing-error" hidden></p>
       <div id="pricing-result-empty" class="pricing-empty"><h3>填好参数，开始试算</h3><p>输入采购成本、汇率和目标利润；费用不适用时填 0。</p></div>
       <div id="pricing-result" hidden>
-        <div class="pricing-hero"><span>建议标价（折扣前）</span><strong id="pricing-main-price"></strong><span id="pricing-main-cny"></span></div>
+        <div class="pricing-hero"><span id="pricing-main-caption">建议标价（折扣前）</span><strong id="pricing-main-price"></strong><span id="pricing-main-cny"></span></div>
         <table class="pricing-summary"><caption>计算结果</caption><thead><tr><th scope="col">项目</th><th scope="col" data-pricing-currency>${currency}</th><th scope="col">CNY</th></tr></thead><tbody id="pricing-totals"></tbody></table>
         <table class="pricing-summary"><caption>详细费用</caption><thead><tr><th scope="col">项目</th><th scope="col" data-pricing-currency>${currency}</th><th scope="col">CNY</th></tr></thead><tbody id="pricing-costs"></tbody></table>
         <p id="pricing-ratios" class="pricing-ratios"></p><button type="button" id="pricing-export" class="quiet">导出本次试算 CSV</button>
       </div>
       <details class="pricing-formula"><summary>计算口径与公式</summary>
-        <p>固定成本 C = 采购价 + 头程运费 + 尾程运费 + 其他成本（统一换算${units}）。利润 = 折后成交价 P − 固定成本 C − 各项比例费用，f 为五项费率之和。</p>
-        <p>售价利润率 m：P = C ÷ (1 − f − m)。成本加价率 u：P = C × (1 + u) ÷ (1 − f)。建议标价 = P ÷ 折扣系数，折扣系数 = 所填百分比 ÷ 100（例如 80% 为八折）。本工具不额外加收价外税，其他实际支出需自行计入成本。</p>
+        <p>固定成本 C = 采购价 + 头程运费 + 尾程运费 + 其他成本 + 商家承担的进口税（统一换算${units}）。利润 = 折后商品成交价 P − C − 比例费用及价内商品税。</p>
+        <p>综合比例 f = 五项费率之和 + 未含税平台佣金与交易手续费的补税比例 + 价内商品税比例。价内商品税比例为 t / (1 + t)，t 为税率小数；按进口基数计税时改列固定成本，不再乘售价。</p>
+        <p>售价利润率 m：P = C ÷ (1 − f − m)。成本加价率 u：P = C × (1 + u) ÷ (1 − f)。建议标价 = P ÷ 折扣系数。选择价外税时，另列买家商品及税额合计；该税额不计作商家利润。</p>
         <p>标价按当地货币最小单位向上取整，折后成交价四舍五入后再核算费用与利润。越南盾按整数显示，其他货币保留两位小数；明细可能有舍入尾差。</p>
       </details>
       ${staticSite?"<section class=\"freight-research\"><h3>官方物流资料</h3><p class=\"fine\">本页可使用已发布价卡计算运费。DeepSeek 联网解读需在本机网页使用。</p></section>":`<section class="freight-research"><h3>DeepSeek 联网查官方物流</h3><label class="pricing-field" for="pricing-research-question"><span>物流问题（只检索公开官方资料）</span><input id="pricing-research-question" maxlength="180" autocomplete="off" placeholder="例如：中国大陆直邮新加坡头程运费"></label><button type="button" id="pricing-research-start" class="quiet">联网搜索并用本机 DeepSeek 解读</button><p id="pricing-research-status" class="fine" role="status"></p><div id="pricing-research-answer" class="ai-summary"></div><div id="pricing-research-sources"></div><p class="fine">只发送物流问题给搜索引擎，采购价、利润和模板不外传。运费按原始价卡展示，AI 仅解释资料。</p></section>`}

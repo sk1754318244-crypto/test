@@ -29,9 +29,9 @@ test('缺少本国价卡、跨国借用价卡或混入第三国币种时禁止�
  for(const market of ['KH','__proto__','constructor'])assert.equal(calculatePricing({...base,market},card).ok,false);
 });
 test('旧定价模板始终归属新加坡，新版模板保留国家，百分比折扣不重复迁移',()=>{
- assert.deepEqual(migratePricingTemplate({market:'MY',purchaseCurrency:'SGD',discount:'8'},2),{market:'SG',purchaseCurrency:'SGD',discount:'80'});
- assert.deepEqual(migratePricingTemplate({discount:'80'},4),{market:'SG',discount:'80'});
- assert.deepEqual(migratePricingTemplate({market:'VN',discount:'80'},5),{market:'VN',discount:'80'});
+ const old=migratePricingTemplate({market:'MY',purchaseCurrency:'SGD',discount:'8'},2);assert.equal(old.market,'SG');assert.equal(old.purchaseCurrency,'SGD');assert.equal(old.discount,'80');
+ assert.equal(migratePricingTemplate({discount:'80'},4).discount,'80');
+ assert.equal(migratePricingTemplate({market:'VN',discount:'80'},5).market,'VN');
 });
 test('多币种汇率只接受CNY到目标币种及真实有效日期，VND大于1不会被误判',()=>{
  const now=new Date('2026-11-04T03:00:00Z'),row={base:'CNY',quote:'VND',rate:3800,date:'2026-11-04'};

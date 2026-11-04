@@ -21,7 +21,7 @@ export function reportHtml(report: unknown, options: { staticSite?: boolean; pri
   const config=JSON.parse(readFileSync(new URL("../ranking.config.json",import.meta.url),"utf8"));
   const schedule=JSON.stringify({hour:config.dailyHour,minute:config.dailyMinute,timeZone:config.timeZone}).replaceAll("<","\\u003c");
   const readReference=(path:string)=>{try{return JSON.parse(readFileSync(new URL(path,import.meta.url),"utf8"));}catch{return null;}};
-  const pricingData=JSON.stringify({markets:MARKETS,reference:options.pricingReference ?? readReference("../output/rankings/pricing-reference.json"),freights:Object.fromEntries(MARKETS.map(m=>[m.code,readReference(`../data/${m.slug}-freight-rate.json`)]))}).replaceAll("<","\\u003c");
+  const pricingData=JSON.stringify({markets:MARKETS,taxes:readReference('../data/tax-policies.json'),reference:options.pricingReference ?? readReference("../output/rankings/pricing-reference.json"),freights:Object.fromEntries(MARKETS.map(m=>[m.code,readReference(`../data/${m.slug}-freight-rate.json`)]))}).replaceAll("<","\\u003c");
   const updateNote=options.staticSite?"线上展示已发布的数据快照；本机更新后需重新发布。":config.dailyHour===7 && config.dailyMinute===30?"每天早上七点半刷新数据（北京时间）":`北京时间每天 ${String(config.dailyHour).padStart(2,"0")}:${String(config.dailyMinute).padStart(2,"0")} 开始刷新数据`;
   const brandAsset=(file:string)=>`data:image/svg+xml;base64,${readFileSync(new URL(`../assets/brand/${file}.svg`,import.meta.url)).toString("base64")}`;
   return `<!doctype html>

@@ -8,6 +8,13 @@ body[data-section="pricing"] .quality { display: none; }
 .pricing-parameters fieldset { border: 0; margin: 24px 0 0; padding: 0; min-width: 0; }
 .pricing-parameters legend { width: 100%; padding: 8px 0; margin-bottom: 16px; border-bottom: 1px solid var(--line); font-size: 16px; font-weight: 600; }
 .pricing-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px 20px; }
+.official-tax-value { min-height: 46px; padding: 10px 12px; border: 1px solid var(--line,#e2dff0); border-radius: 10px; background: #f4f3fc; display: grid; gap: 5px; font-size: 13px; line-height: 1.55; color: #443eaa; }
+.official-tax-value strong { font-size: 14px; font-weight: 600; }
+.pricing-tax-settings { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line,#e2dff0); }
+.pricing-tax-settings h3,.pricing-tax-notes h4 { margin: 0 0 8px; }
+.pricing-tax-notes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; margin-top: 18px; }
+.tax-source-links { display: grid; gap: 6px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+@media (max-width: 900px) { .pricing-tax-notes { grid-template-columns: minmax(0,1fr); } }
 .pricing-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .pricing-field>span:first-child { color: var(--muted); font-size: 13px; }
 .pricing-field input, .pricing-field select { width: 100%; min-width: 0; }

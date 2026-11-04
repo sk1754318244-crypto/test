@@ -7,16 +7,17 @@ function initPricing() {
   let reference=pricingData.reference||{},fxMode='auto';
   const markets=pricingData.markets;
   const target=()=>markets.find(m=>m.code===$('price-market').value)||markets[0];
-  const verifiedCard=code=>{const m=markets.find(m=>m.code===code),c=pricingData.freights?.[code];return c&&(c.market||'SG')===code&&c.currency===m?.currency?c:null;};
+  const verifiedCard=code=>{const m=markets.find(m=>m.code===code),c=pricingData.freights?.[code];return c&&c.verification_status!=='conflict'&&(c.market||'SG')===code&&c.currency===m?.currency?c:null;};
+  const taxPolicy=()=>pricingData.taxes?.[target().code];
   let card=null,freightReferenceKey='',lastQuoteWeight=null;
   // 仅保存只读报价对应的重量，不恢复当前重量，也不信任缓存中的任何金额。
-  const defaultsForMarket=market=>({market,purchase:'',purchaseCurrency:'CNY',exchangeRate:'',lastLegShipping:'',lastLegCurrency:'CNY',otherCost:'',weight:'',profitMode:'margin',target:'',discount:'',commissionRate:'',transactionRate:'',withdrawalRate:'',affiliateRate:'',campaignRate:''});
+  const defaultsForMarket=market=>({market,purchase:'',purchaseCurrency:'CNY',exchangeRate:'',lastLegShipping:'',lastLegCurrency:'CNY',otherCost:'',weight:'',profitMode:'margin',target:'',discount:'',commissionRate:'',transactionRate:'',withdrawalRate:'',affiliateRate:'',campaignRate:'',taxGoodsRule:'',taxGoodsMode:'',taxServiceMode:'',taxImportBase:'',taxConfirmed:''});
   const defaults=defaultsForMarket(currentMarket.code);
   const values = () => Object.fromEntries(fields.map(key => [key, $('price-'+key).value]));
   const normalize = raw => {const fallback=defaultsForMarket(markets.some(m=>m.code===raw?.market)?raw.market:'SG');return Object.fromEntries(fields.map(key => [key, typeof raw?.[key] === 'string' || typeof raw?.[key] === 'number' ? String(raw[key]).slice(0,80) : fallback[key]]));};
   function store() {
     try {
-      localStorage.setItem(storageKey,JSON.stringify({version:5,templates}));
+      localStorage.setItem(storageKey,JSON.stringify({version:6,templates}));
       $('pricing-storage').textContent='模板已保存在当前浏览器；刷新会清空输入，需要时手动载入模板。不会上传数据。';
       return true;
     } catch {
@@ -36,10 +37,10 @@ function initPricing() {
     form.querySelectorAll('[aria-invalid]').forEach(el=>el.removeAttribute('aria-invalid'));
   }
   function applyValues(raw) {
-    const clean=normalize(raw);
+    const clean=normalize(raw);clean.taxConfirmed='';
     syncPricingMarket(clean.market);
     for (const key of fields) $('price-'+key).value=clean[key];
-    modeNote();invalidate();showReference();drawFreight();
+    modeNote();invalidate();showReference();drawFreight();drawTaxes();if(card)invalidate('填好参数并确认税费口径，开始试算');
   }
   function syncPricingMarket(code){
     const m=markets.find(m=>m.code===code)||markets[0];$('price-market').value=m.code;
@@ -48,6 +49,7 @@ function initPricing() {
     $('pricing-market-badge').textContent=m.name+' · '+m.currency;$('pricing-target-name').textContent=m.name;
     $('pricing-freight-title').textContent='官方头程参考 · 中国大陆 → '+m.name;
     card=verifiedCard(m.code);lastQuoteWeight=null;
+    drawTaxes(true);
     freightReferenceKey=m.code==='SG'?'sg-daily-official-freight-reference-v1':'daily-official-freight-reference-'+m.code;
     try{const saved=JSON.parse(localStorage.getItem(freightReferenceKey)||'null');if(card && saved?.route===card.route && saved.service===card.service && typeof saved.weight_g==='number' && quoteFreight(card,saved.weight_g))lastQuoteWeight=saved.weight_g;}catch{}
     if(!staticSite){$('pricing-research-question').placeholder='例如：中国大陆直邮'+m.name+'头程运费';$('pricing-research-question').value='';$('pricing-research-answer').textContent='';$('pricing-research-sources').replaceChildren();$('pricing-research-status').textContent='请输入当前站点的物流问题再检索。';}
@@ -60,21 +62,21 @@ function initPricing() {
   }
   try {
     const saved=JSON.parse(localStorage.getItem(storageKey)||'null');
-    if ([1,2,3,4,5].includes(saved?.version)) {
+    if ([1,2,3,4,5,6].includes(saved?.version)) {
       templates=(Array.isArray(saved.templates)?saved.templates:[]).filter(t=>t && typeof t.id==='string' && typeof t.name==='string' && t.values && typeof t.values==='object' && (saved.version<5 || markets.some(m=>m.code===t.values.market))).slice(0,100).map(t=>({id:t.id.slice(0,100),name:t.name.slice(0,64),values:normalize(migratePricingTemplate(t.values,saved.version)),fxMode:t.fxMode==='manual'?'manual':'auto'}));
       if(saved.version===1)$('pricing-template-status').textContent='旧版物流合计不能自动拆成头程与尾程，请重新填写；原价外税与计费基数设置已移除。';
-      if(saved.version<5||saved.draft)store();
+      if(saved.version<6||saved.draft)store();
     }
   } catch { $('pricing-storage').textContent='未能读取已保存参数。你可以重新填写，本次计算仍可使用。'; }
   // 每次文档加载都显式重置，避免浏览器恢复表单；仅在用户点击载入时使用模板。
   applyValues(defaults);$('price-name').value='';if(!staticSite)$('pricing-research-question').value='';
-  templateOptions();invalidate(card?'填好参数，开始试算':target().name+'官方头程价卡待补充');delete document.body.dataset.pricingEditing;
+  templateOptions();if(card)invalidate('填好参数并确认税费口径，开始试算');delete document.body.dataset.pricingEditing;
   function parametersChanged() {
     document.body.dataset.pricingEditing='true';
     const current=values();
     // 某些浏览器在提交后才发出失焦 change；相同输入不能把刚生成的结果作废。
     if (!lastResult || fields.some(key=>String(lastResult.input[key])!==current[key])) invalidate();
-    modeNote();drawFreight();
+    modeNote();drawFreight();drawTaxes();
   }
   form.addEventListener('input',event=>{
     if (event.target.name && event.target.name!=='market') parametersChanged();
@@ -85,7 +87,7 @@ function initPricing() {
       fxMode='auto';applyValues(defaultsForMarket(event.target.value));$('price-name').value='';templateOptions();
       document.body.dataset.pricingEditing='true';$('pricing-template-status').textContent='已切换至'+target().name+'，当前输入已清空；模板保留。';
       if(!staticSite){$('pricing-research-question').value='';$('pricing-research-answer').textContent='';$('pricing-research-sources').replaceChildren();$('pricing-research-status').textContent='请输入当前站点的物流问题再检索。';}
-    }else if(event.target.name)parametersChanged();
+    }else if(event.target.name){if(['taxGoodsRule','taxGoodsMode','taxServiceMode'].includes(event.target.name))$('price-taxConfirmed').value='';parametersChanged();}
   });
   $('pricing-template').addEventListener('change',()=>{ $('pricing-load').disabled=!$('pricing-template').value;$('pricing-delete').disabled=!$('pricing-template').value; });
   $('pricing-save').addEventListener('click',()=>{
@@ -112,7 +114,7 @@ function initPricing() {
   $('pricing-reset').addEventListener('click',()=>{
     fxMode='auto';applyValues(defaultsForMarket(target().code));$('price-name').value='';templateOptions();
     if(!staticSite){$('pricing-research-question').value='';$('pricing-research-answer').textContent='';$('pricing-research-sources').replaceChildren();}
-    delete document.body.dataset.pricingEditing;invalidate(card?'填好参数，开始试算':target().name+'官方头程价卡待补充');
+    delete document.body.dataset.pricingEditing;if(card)invalidate('填好参数并确认税费口径，开始试算');
     $('pricing-template-status').textContent='已清空当前输入，已保存模板保留。';
   });
   function amount(x,currency=target().currency){const digits=currency==='VND'?0:2;return Number(x).toLocaleString('zh-CN',{minimumFractionDigits:digits,maximumFractionDigits:digits});}
@@ -120,7 +122,7 @@ function initPricing() {
   form.addEventListener('submit',event=>{
     event.preventDefault();document.body.dataset.pricingEditing='true';invalidate();
     drawFreight();
-    const result=calculatePricing(values(),card);
+    const result=calculatePricing(values(),card,taxPolicy()||null);
     if (!result.ok) {
       $('pricing-error').textContent=result.errors.map(e=>e.message).join(' ');$('pricing-error').hidden=false;
       $('pricing-result-empty').querySelector('h3').textContent='请补齐或调整参数';
@@ -128,23 +130,46 @@ function initPricing() {
       $('price-'+result.errors[0].field)?.focus();return;
     }
     lastResult=result;const fx=result.exchangeRate;
+    $('pricing-main-caption').textContent=result.goodsTaxTreatment==='outside'?'建议商品标价（折扣前，税额另列）':'建议标价（折扣前）';
     $('pricing-result-empty').hidden=true;$('pricing-result').hidden=false;
     $('pricing-main-price').textContent=new Intl.NumberFormat('zh-CN',{style:'currency',currency:result.currency,currencyDisplay:'code',minimumFractionDigits:result.digits,maximumFractionDigits:result.digits}).format(result.listPrice);
     $('pricing-main-cny').textContent='约 ¥ '+amount(result.listPrice/fx,'CNY')+' CNY';
-    $('pricing-totals').innerHTML=[['折后成交价',result.salePrice],['单件利润',result.profit],['保本成交价',result.breakEvenPrice]].map(([label,value])=>row(label,value,fx)).join('');
-    $('pricing-costs').innerHTML=[['产品采购成本',result.purchase],['头程运费',result.firstLegShipping],['尾程运费',result.lastLegShipping],['每件其他成本',result.other],...result.fees.map(f=>[f.label,f.amount]),['比例费用小计',result.feeTotal]].map(([label,value])=>row(label,value,fx)).join('');
-    $('pricing-ratios').textContent='实际售价利润率 '+amount(result.margin,'CNY')+'% · 成本加价率 '+amount(result.markup,'CNY')+'%。'+(result.weight?'包裹重量 '+num(result.weight)+' g。':'')+'费用统一按折后成交价计提。';
+    $('pricing-totals').innerHTML=[['折后商品成交价',result.salePrice],['商品及税额合计（不含另付运费）',result.buyerTotal],['单件利润',result.profit],['保本商品成交价',result.breakEvenPrice]].map(([label,value])=>row(label,value,fx)).join('');
+    $('pricing-costs').innerHTML=[['产品采购成本',result.purchase],['头程运费',result.firstLegShipping],['尾程运费',result.lastLegShipping],['每件其他成本',result.other],...result.fees.map(f=>[f.label,f.amount]),['商品税'+(result.goodsTaxTreatment==='outside'?'（买家另付，不扣商家利润）':result.goodsTaxTreatment==='excluded'?'（本次未纳入）':'（计入商家成本）'),result.goodsTax],['平台服务税（额外补税）',result.serviceTaxExtra],['比例费用及价内税小计',result.feeTotal]].map(([label,value])=>row(label,value,fx)).join('');
+    $('pricing-ratios').textContent='实际售价利润率 '+amount(result.margin,'CNY')+'% · 成本加价率 '+amount(result.markup,'CNY')+'%。'+(result.weight?'包裹重量 '+num(result.weight)+' g。':'')+result.taxRuleLabel+'；平台费'+(result.serviceTaxTreatment==='included'?'按含税费率填写，不再补税。':'按所选未含税口径补税。')+'此为所选规则试算，不是完整报关账单。';
   });
   $('pricing-export').addEventListener('click',()=>{
     if(!lastResult)return;
     const r=lastResult,fx=r.exchangeRate;
     const rows=[['项目',r.currency,'CNY'],...[
       ['建议标价（折扣前）',r.listPrice],['折后成交价',r.salePrice],['单件利润',r.profit],['保本成交价',r.breakEvenPrice],
-      ['采购成本',r.purchase],['头程运费',r.firstLegShipping],['尾程运费',r.lastLegShipping],['其他成本',r.other],...r.fees.map(f=>[f.label,f.amount]),['比例费用小计',r.feeTotal]
-    ].map(([label,value])=>[label,Number(value).toFixed(r.digits),(Number(value)/fx).toFixed(2)]),[],['输入参数','值'],['模板名称',$('price-name').value],...Object.entries(r.input).map(([key,value])=>[key==='discount'?'折扣（%）':key,value]),['汇率模式',fxMode],['参考汇率来源日期',fxMode==='auto'?selectedFx()?.rate_date||'未知':'手动'],[],['说明','费用按折后成交价计提，不额外加价外税。不代表平台结算价。']];
+      ['采购成本',r.purchase],['头程运费',r.firstLegShipping],['尾程运费',r.lastLegShipping],['其他成本',r.other],...r.fees.map(f=>[f.label,f.amount]),['商品税（'+r.goodsTaxTreatment+'）',r.goodsTax],['平台服务税（额外补税）',r.serviceTaxExtra],['商品及税额合计',r.buyerTotal],['比例费用及价内税小计',r.feeTotal]
+    ].map(([label,value])=>[label,Number(value).toFixed(r.digits),(Number(value)/fx).toFixed(2)]),[],['输入参数','值'],['模板名称',$('price-name').value],...Object.entries(r.input).map(([key,value])=>[key==='discount'?'折扣（%）':key,value]),['适用税种',r.taxRuleLabel],['税费依据核对日期',r.taxPolicyCheckedAt],['汇率模式',fxMode],['参考汇率来源日期',fxMode==='auto'?selectedFx()?.rate_date||'未知':'手动'],[],['说明','按所选商品税及平台含税口径试算；价外税不计作商家利润。关税及未涵盖固定费用需另计，不代表平台或海关结算价。']];
     download(r.market+'-pricing-'+localDay()+'.csv','\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8');
   });
   function selectedFx(){const currency=target().currency;return reference.rates?.[currency] || (currency==='SGD'?reference.fx:null);}
+  function appendTaxSources(element,sources){
+    element.replaceChildren();
+    for(const source of sources||[]){try{const u=new URL(source.url);if(u.protocol!=='https:')continue;const link=document.createElement('a');link.href=u.href;link.textContent=source.title;link.target='_blank';link.rel='noopener noreferrer';element.append(link);}catch{}}
+  }
+  function drawTaxes(resetOptions=false){
+    const policy=taxPolicy();
+    $('pricing-goods-tax-label').textContent=policy?.goods_label||'商品税依据待补充';$('pricing-service-tax-label').textContent=policy?.service_label||'平台服务税依据待补充';
+    $('pricing-tax-checked').textContent=policy?'官方依据核对日期 '+policy.checked_at:'';
+    if(resetOptions){
+      const select=$('price-taxGoodsRule');select.replaceChildren(new Option('请选择适用税种',''));for(const rule of policy?.goods_rules||[])select.add(new Option(rule.label,rule.id));
+      const service=$('price-taxServiceMode');service.replaceChildren(new Option('请选择费率是否已含税',''),new Option('输入费率已含税，不重复加收','included'));
+      if(typeof policy?.service_rate==='number')service.add(new Option('输入费率未含税，另加 '+policy.service_rate+'% 官方服务税','exclusive'));
+      $('pricing-goods-tax-note').textContent=policy?.goods_note||'暂无已核实依据，不自动估算。';$('pricing-service-tax-note').textContent=policy?.service_note||'暂无已核实依据，不自动估算。';
+      appendTaxSources($('pricing-goods-tax-sources'),policy?.goods_sources);appendTaxSources($('pricing-service-tax-sources'),policy?.service_sources);
+    }
+    const rule=policy?.goods_rules?.find(r=>r.id===$('price-taxGoodsRule').value);
+    $('pricing-import-tax-base').hidden=rule?.basis!=='import'||$('price-taxGoodsMode').value==='excluded';
+  }
+  function appendFreightSources(element,freight){
+    const a=document.createElement('a');a.href=freight.source_url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=' 查看官方来源';element.append(a);
+    if(/^reference-sources\/tiktok-sea-\d{8}\.xlsx$/.test(freight.source_file)){const file=document.createElement('a');file.href=new URL(freight.source_file,marketNavigationUrl('SG',location.href,staticSite,currentMarket.code,7));file.textContent=' 下载官方原表';file.setAttribute('download','');element.append(file);}
+  }
   function showReference() {
     $('pricing-fx-mode').value=fxMode;$('price-exchangeRate').readOnly=fxMode==='auto';
     const fx=selectedFx(),currency=target().currency;
@@ -165,10 +190,9 @@ function initPricing() {
   function drawFreight() {
     const info=$('pricing-freight-info');info.replaceChildren();
     $('pricing-calculate').disabled=!card;
-    if(!card){info.textContent=target().name+'：尚无已核验的官方头程价卡。';$('price-firstLegShipping').value='待补充官方价卡';$('pricing-head-label').textContent='头程运费（待补充 · 只读）';$('pricing-freight-quote').textContent='当前站点暂停报价，不能使用其他国家运费或 AI 推测金额。';$('pricing-result-empty').querySelector('h3').textContent=target().name+'官方头程价卡待补充';return;}
+    if(!card){const raw=pricingData.freights?.[target().code],conflict=raw?.verification_status==='conflict';info.textContent=conflict?raw.conflict+' 文件版本 '+raw.version+'，国家子表生效日 '+raw.sheet_effective_date+'。':target().name+'：尚无已核验的官方头程价卡。';if(conflict){for(const e of raw.conflict_examples||[])info.append(' '+e.weight_g+'g：汇总公式 '+e.summary_formula_amount+' '+raw.currency+'，'+e.cell+' 原值 '+e.country_sheet_amount+' '+raw.currency+'。');appendFreightSources(info,raw);}$('price-firstLegShipping').value=conflict?'价卡冲突，暂停报价':'待补充官方价卡';$('pricing-head-label').textContent='头程运费（'+(conflict?'待核实':'待补充')+' · 只读）';$('pricing-freight-quote').textContent='当前站点暂停报价，不能使用其他国家运费或 AI 推测金额。';$('pricing-result-empty').querySelector('h3').textContent=target().name+(conflict?'官方价卡存在冲突，待核实':'官方头程价卡待补充');return;}
     info.append(card.route+' · '+card.service+'；文件版本 '+card.version+'，原表标注生效日 '+card.sheet_effective_date+'。'+card.first_weight_g+'g 起价 '+card.currency+' '+amount(card.first_price)+'，每续 '+card.step_g+'g 加 '+card.currency+' '+amount(card.step_price)+'。');
-    const a=document.createElement('a');a.href=card.source_url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=' 查看官方来源';info.append(a);
-    if(!staticSite){const file=document.createElement('a');file.href=new URL(card.source_file,marketNavigationUrl('SG',location.href,false,currentMarket.code,7));file.textContent=' 下载原价卡';file.setAttribute('download','');info.append(file);}
+    appendFreightSources(info,card);
     info.append(' '+card.note);
     const rawWeight=$('price-weight').value,weight=Number(rawWeight);
     const quote=quoteFreight(card,weight),head=$('price-firstLegShipping'),label=$('pricing-head-label');

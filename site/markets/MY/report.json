@@ -8495,9 +8495,9 @@
     "previous_date": null,
     "latest_attempt": {
       "report_date": "2026-11-04",
-      "generated_at": "2026-11-04T05:10:36.033Z",
-      "failed": false,
-      "message": "采集已结束，详见覆盖情况"
+      "generated_at": "2026-11-04T08:05:58.263Z",
+      "failed": true,
+      "message": "locator.click: Timeout 5000ms exceeded."
     },
     "timeline": [
       {

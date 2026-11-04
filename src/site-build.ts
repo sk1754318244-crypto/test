@@ -1,13 +1,23 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile,copyFile } from "node:fs/promises";
 import { reportHtml } from "./ranking-report.ts";
 import { stripTypeScriptTypes } from "node:module";
 import {MARKETS,assertMarketSnapshot} from './markets.ts';
+import {createHash} from 'node:crypto';
 
 // Cloudflare builds only the committed snapshot; no browser sessions or local AI needed.
 const root = new URL("../", import.meta.url);
 const pricingReference = JSON.parse(await readFile(new URL("site/pricing-reference.json", root), "utf8"));
 const output = new URL("dist/", root);
 await mkdir(output, { recursive: true });
+await mkdir(new URL('reference-sources/',output),{recursive:true});
+const copiedSources=new Set<string>();
+for(const market of MARKETS){
+ let card;try{card=JSON.parse(await readFile(new URL(`../data/${market.slug}-freight-rate.json`,import.meta.url),'utf8'));}catch{continue;}
+ if(!/^reference-sources\/tiktok-sea-\d{8}\.xlsx$/.test(card.source_file||''))continue;
+ const source=new URL('../assets/'+card.source_file,import.meta.url),bytes=await readFile(source);
+ if(createHash('sha256').update(bytes).digest('hex')!==card.sha256)throw new Error(market.name+'官方原表 SHA256 不一致，停止发布。');
+ if(!copiedSources.has(card.source_file)){await copyFile(source,new URL(card.source_file,output));copiedSources.add(card.source_file);}
+}
 for(const market of MARKETS){
  const report=JSON.parse(await readFile(new URL(market.code==='SG'?'site/report.json':`site/markets/${market.code}/report.json`,root),'utf8'));
  assertMarketSnapshot(report,market.code);

@@ -1,0 +1,100 @@
+{
+  "SG": {
+    "market": "SG",
+    "checked_at": "2026-11-04",
+    "goods_label": "GST 9%（按进口方式及货值区分）",
+    "goods_note": "空运或邮寄、单件销售值不超过 SGD 400 的低值商品，由已注册 GST 的供应商等在购买时征收；超过门槛通常按进口环节处理。运费、保险、免税品和注册资格须按订单核对。进口计税基础不能直接用采购价代替。",
+    "goods_rules": [
+      {"id":"sg-lvg","label":"低值商品 GST 9%（符合 OVR 条件）","rate":9,"basis":"price","effective_from":"2024-01-01"},
+      {"id":"sg-import","label":"进口 GST 9%（填写海关计税基础）","rate":9,"basis":"import","effective_from":"2024-01-01"}
+    ],
+    "goods_sources": [
+      {"title":"IRAS：进口低值商品规则","url":"https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/consumers/gst-on-imported-low-value-goods"},
+      {"title":"IRAS：GST 税率 9%","url":"https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/gst-rate-change/gst-rate-change-for-consumers1"}
+    ],
+    "service_rate":9,
+    "service_label":"平台服务 GST 9%",
+    "service_note":"官方公布的平台佣金费率已含 GST。填写含税佣金与手续费时不要再加税；仅当填写税前平台佣金及交易手续费时，选择另加 GST。提现、达人及活动费仍按实际含税费率填写。",
+    "service_sources":[{"title":"TikTok Shop：新加坡平台佣金含税规则","url":"https://seller-sg.tiktok.com/university/essay?knowledge_id=2161524467910401"}]
+  },
+  "MY": {
+    "market":"MY",
+    "checked_at":"2026-11-04",
+    "goods_label":"低值商品销售税 10%（LVG ≤ MYR 500）",
+    "goods_note":"适用于经陆、海、空运进入马来西亚的合资格低值商品，由已注册卖家征收。计税销售值不含税、关税、运费、保险等其他收费；超过 MYR 500、排除商品和其他进口税须另外核对，不能一律套用 10%。",
+    "goods_rules":[{"id":"my-lvg","label":"合资格低值商品销售税 10%","rate":10,"basis":"price","effective_from":"2024-01-01"}],
+    "goods_sources":[
+      {"title":"马来西亚海关：LVG 范围和计税规则","url":"https://mysst.customs.gov.my/assets/document/Annoucement/FAQ-Implementation%20of%20Sales%20Tax%20on%20LVG%20as%20of%206.11.2023.pdf"},
+      {"title":"马来西亚官方公报：LVG 税率 10%","url":"https://mysst.customs.gov.my/assets/document/SST%20Orders/order/Perintah%20Cukai%20Jualan%20%28Kadar%20Cukai%20Bagi%20Barang%20Bernilai%20Rendah%29%202023.pdf"}
+    ],
+    "service_rate":8,
+    "service_label":"平台应税服务 SST 8%",
+    "service_note":"平台佣金表及交易手续费示例标注含 SST；已填含税费率不重复加收。平台支持费等按订单收取的固定费用不在百分比费率内，需按每件分摊计入其他成本。此处平台服务 SST 不能替代物流 SST 或商品 LVG 销售税。",
+    "service_sources":[
+      {"title":"TikTok Shop：马来西亚含 SST 佣金规则","url":"https://seller.tiktokglobalshop.com/university/essay?knowledge_id=885076016170754&identity=1"},
+      {"title":"TikTok Shop：平台支持费与 8% SST","url":"https://seller.tiktokglobalshop.com/university/essay?knowledge_id=267361421920016"}
+    ]
+  },
+  "VN": {
+    "market":"VN",
+    "checked_at":"2026-11-04",
+    "goods_label":"VAT 8% / 10%（按类目与政策适用）",
+    "goods_note":"符合减税范围的商品可在 2025-07-01 至 2026-12-31 期间适用 8%；排除类目不能直接套用减税率。TikTok Shop 旧进口通知为 10%，不代表所有当前类目均为 10%。高货值商品、关税及其他税率需按 HS 编码和账单核对；这里不推算关税。",
+    "goods_rules":[
+      {"id":"vn-vat8","label":"VAT 8%（已确认符合减税类目）","rate":8,"basis":"price","effective_from":"2025-07-01","valid_until":"2026-12-31"},
+      {"id":"vn-vat10","label":"VAT 10%（已确认适用一般税率）","rate":10,"basis":"price","effective_from":"2025-02-18"},
+      {"id":"vn-import8","label":"进口 VAT 8%（填写已核定计税基础）","rate":8,"basis":"import","effective_from":"2025-07-01","valid_until":"2026-12-31"},
+      {"id":"vn-import10","label":"进口 VAT 10%（填写已核定计税基础）","rate":10,"basis":"import","effective_from":"2025-02-18"}
+    ],
+    "goods_sources":[
+      {"title":"越南政府：延长 VAT 减税至 2026 年底","url":"https://en.baochinhphu.vn/govt-extends-vat-cut-by-next-years-end-111250617143051273.htm"},
+      {"title":"越南政府：减税范围涵盖进口环节","url":"https://www2.en.baochinhphu.vn/xac-dinh-nhom-san-pham-duoc-giam-thue-102250903145243079.htm"},
+      {"title":"TikTok Shop：进口商品 VAT 通知与价内公式","url":"https://seller.tiktokglobalshop.com/university/essay?knowledge_id=3448625410508545&identity=1"}
+    ],
+    "service_rate":null,
+    "service_label":"平台佣金已含越南税费",
+    "service_note":"官方佣金规则明确费率已含越南税费，但未给出可统一套用到所有服务费的单一附加税率。此处仅支持按账单填写含税费率，不把商品 VAT 8% 或 10% 再乘到平台费上。提现、达人、活动等费用也需填写实际含税费率。",
+    "service_sources":[{"title":"TikTok Shop：越南佣金规则（FAQ：已含税费）","url":"https://seller.tiktokglobalshop.com/university/course?content_id=5200083516081922&default_language=zh-CN&learning_id=7523709561112321"}]
+  },
+  "TH": {
+    "market":"TH",
+    "checked_at":"2026-11-04",
+    "goods_label":"VAT 7%（含地方税）",
+    "goods_note":"泰国 VAT 7% 的现行减税安排延续至 2027-09-30；跨境低值商品亦可能在平台端代扣。价内 VAT 按含税金额 × 7/107 分离；进口 VAT 需使用含关税等的正确计税基础。免税类目、关税和其他费用须另核对。",
+    "goods_rules":[
+      {"id":"th-vat7","label":"商品 VAT 7%（已确认平台价内计税）","rate":7,"basis":"price","effective_from":"2024-07-05","valid_until":"2027-09-30"},
+      {"id":"th-import7","label":"进口 VAT 7%（填写海关计税基础）","rate":7,"basis":"import","effective_from":"2024-07-05","valid_until":"2027-09-30"}
+    ],
+    "goods_sources":[
+      {"title":"泰国税务局：第 807 号法令（延期至 2027-09-30）","url":"https://www.rd.go.th/fileadmin/user_upload/kormor/newlaw/dc807.pdf"},
+      {"title":"泰国税务局：VAT 税率及进口计税基础","url":"https://www.rd.go.th/english/6043.html"},
+      {"title":"TikTok Shop：泰国商品 VAT 价内扣税","url":"https://seller.tiktokglobalshop.com/university/essay?knowledge_id=1439970296497937&identity=1"}
+    ],
+    "service_rate":7,
+    "service_valid_until":"2027-09-30",
+    "service_label":"平台应税服务 VAT 7%",
+    "service_note":"官方交易手续费注明含税，公布的含税费率不再另加 VAT。仅对填写的税前平台佣金及交易手续费补算 7%；提现、达人、活动费需按实际含税费率填写。",
+    "service_sources":[
+      {"title":"TikTok Shop：泰国交易手续费含税规则","url":"https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837836855314177&identity=1"},
+      {"title":"泰国税务局：VAT 7%","url":"https://www.rd.go.th/english/6043.html"}
+    ]
+  },
+  "PH": {
+    "market":"PH",
+    "checked_at":"2026-11-04",
+    "goods_label":"进口 VAT 12%（按海关计税基础）",
+    "goods_note":"菲律宾进口 VAT 通常按海关总到岸成本计税，不能直接按商品售价扣 12%。FOB/FCA 不超过 PHP 10,000 的货物通常适用 de minimis 免关税及税款规则；处理费等并不因此自动为零。超限或其他情形先确认计税基础，关税及报关费需另计。",
+    "goods_rules":[{"id":"ph-import12","label":"进口 VAT 12%（填写海关总到岸计税基础）","rate":12,"basis":"import"}],
+    "goods_sources":[
+      {"title":"菲律宾海关：进口 VAT 与计税公式","url":"https://customs.gov.ph/estimator/"},
+      {"title":"菲律宾海关：PHP 10,000 低值免税规则","url":"https://customs.gov.ph/guidelines-on-importation/"}
+    ],
+    "service_rate":12,
+    "service_label":"平台应税服务 VAT 12%",
+    "service_note":"官方交易手续费示例已含 VAT，填写含税费率时不重复加收。另加税模式仅适用于你已确认的税前平台佣金和交易手续费，不据此推算预提税、所得税或其他平台固定费。",
+    "service_sources":[
+      {"title":"TikTok Shop：菲律宾交易手续费含 VAT","url":"https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837836855379713"},
+      {"title":"菲律宾税务局：一般货物及服务 VAT 12%","url":"https://bir-cdn.bir.gov.ph/BIR/pdf/BIR%20Ruling%20No.%20ITAD-035-25.pdf"}
+    ]
+  }
+}

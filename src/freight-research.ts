@@ -38,7 +38,7 @@ export async function freightResearch(question:string,options:{market?:string;fe
   const market=marketInfo(options.market||'SG');
   options.onStep?.("正在联网检索官方物流资料");
   const search=await searchOfficialFreight(question,fetcher,market.code);
-  let card:FreightCard|undefined;try{const saved=JSON.parse(await readFile(new URL(`../data/${market.slug}-freight-rate.json`,import.meta.url),'utf8'));if((saved.market||'SG')===market.code&&saved.currency===market.currency)card=saved;}catch{}
+  let card:FreightCard|undefined;try{const saved=JSON.parse(await readFile(new URL(`../data/${market.slug}-freight-rate.json`,import.meta.url),'utf8'));if(saved.verification_status!=='conflict'&&(saved.market||'SG')===market.code&&saved.currency===market.currency)card=saved;}catch{}
   options.onStep?.("已检索官方资料，本机 DeepSeek 正在解读");
   const model=env.OLLAMA_MODEL||"deepseek-r1:8b";
   if(/:cloud(?:$|[-/])/i.test(model))throw new Error("物流解读只允许本地模型，不使用 :cloud 模型。");

@@ -1,0 +1,2 @@
+export type TaxRule={id:string;label:string;rate:number;basis:'price'|'import';effective_from?:string;valid_until?:string};
+export type TaxPolicy={market:string;checked_at:string;goods_label:string;goods_note:string;goods_rules:TaxRule[];goods_sources:{title:string;url:string}[];service_rate:number|null;service_label:string;service_note:string;service_sources:{title:string;url:string}[];service_valid_until?:string};
