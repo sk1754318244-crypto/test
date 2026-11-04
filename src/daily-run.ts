@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {readFile,mkdir,unlink} from 'node:fs/promises';
-import {marketFromArgs,marketInfo,rankingsRoot} from './markets.ts';
+import {marketFromArgs,marketInfo,marketOutput,rankingsRoot} from './markets.ts';
 import {acquireRunLock} from './run-lock.ts';
+import {shouldRetryCollection} from './automation-model.ts';
+import {setTimeout as delay} from 'node:timers/promises';
 const root=new URL("../",import.meta.url);
 async function run(file:string,args:string[]=[]) {
   return await new Promise<number>((resolve,reject)=>{
@@ -23,13 +25,20 @@ try{
  const collected:string[]=[];
  for(const market of markets){
   console.log(`开始刷新${marketInfo(market).name}榜单。`);
-  const nextArgs=args.filter((a,i)=>a!=='--market'&&!a.startsWith('--market=')&&args[i-1]!=='--market');
-  const ranking=await run('src/daily.ts',[...nextArgs,`--market=${market}`]);
+  const nextArgs=args.filter((a,i)=>a!=='--market'&&!a.startsWith('--market=')&&args[i-1]!=='--market'&&a!=='--no-enrichment');
+  let ranking=await run('src/daily.ts',[...nextArgs,`--market=${market}`]);
+  if(ranking===1){
+   let error='';try{error=JSON.parse(await readFile(new URL('refresh-status.json',marketOutput(market)),'utf8')).error || '';}catch{}
+   if(shouldRetryCollection(ranking,error)){
+    console.warn(`${marketInfo(market).name}遇到临时连接或加载异常，等待 5 秒后只重试一次。`);await delay(5000);
+    ranking=await run('src/daily.ts',[...nextArgs,`--market=${market}`]);
+   }
+  }
   status=status || ranking;
   if(ranking===0 || ranking===2){
    collected.push(market);
    // 图片和译名只读已保存的快照，在独立缓存队列中运行，不占用下一国家的浏览器锁。
-   detailsQueue=detailsQueue.then(async()=>{
+   if(!args.includes('--no-enrichment'))detailsQueue=detailsQueue.then(async()=>{
     try{const code=await run('src/product-enrichment.ts',['--daily','--cache-only','--from-snapshot',`--market=${market}`]);status=status || code;}
     catch(error){status=status || 1;console.warn(`${marketInfo(market).name}商品资料补充未完成：`+(error as Error).message);}
    });

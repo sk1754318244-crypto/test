@@ -26,7 +26,7 @@ if (action === "status") {
   const logs = join(root, "output/rankings/logs");
   await mkdir(logs, { recursive: true });
   await mkdir(dirname(path), { recursive: true });
-  const args = [process.execPath, `--env-file=${join(root, ".env.local")}`, join(root, "src/daily-run.ts")];
+  const args = [process.execPath, `--env-file-if-exists=${join(root, ".env.local")}`, join(root, "src/automation.ts")];
   const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -45,5 +45,5 @@ if (action === "status") {
   try { execFileSync("launchctl", ["bootout", target], { stdio: "ignore" }); } catch { /* 首次安装 */ }
   execFileSync("launchctl", ["bootstrap", `gui/${process.getuid()}`, path], { stdio: "inherit" });
   execFileSync("launchctl", ["print", target], { stdio: "ignore" });
-  console.log(`已启用每天北京时间 ${String(config.dailyHour).padStart(2,"0")}:${String(config.dailyMinute).padStart(2,"0")} 先更新参考汇率，再采集榜单并生成对应的 AI 总结。\n${path}\n需要 Mac 开机、用户已登录，AdsPower/SunBrowser 和 Ollama 可连接；日志：${logs}`);
+  console.log(`已启用每天北京时间 ${String(config.dailyHour).padStart(2,"0")}:${String(config.dailyMinute).padStart(2,"0")} 自动更新汇率、五国榜单、本机 AI 总结，并按 automation.config.json 发布线上网页。\n${path}\n需要 Mac 开机、用户已登录，AdsPower/SunBrowser、Ollama 和现有 Cloudflare 授权可用；日志：${logs}`);
 } else throw new Error("使用 install、status 或 remove。");
