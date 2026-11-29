@@ -2,7 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {freshSnapshots,publicationDecision,deploymentUrl,shouldRetryCollection,websiteDataStatus,automationCompletion,classifyWranglerCheckError} from './automation-model.ts';
 import {publicationManifest} from './publication-model.ts';
-import {marketSource} from './markets.ts';
+import {MARKETS,marketSource} from './markets.ts';
+import {shouldSkipReferenceChecks} from './daily-run.ts';
+import {fxCurrencies} from './pricing-reference.ts';
+import {parseScheduleInstallOptions} from './schedule.ts';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 
 function snapshot(market:string,generated_at='2026-11-04T02:00:00Z'){
  return {schema_version:1,market,generated_at,report_date:'2026-11-04',source:marketSource(market),data_scope:'seller_center_only',failure:null,coverage:{official_boards_complete:true},boards:[7,30].map(days=>({period_days:days,complete:true,expected_count:1,products:[{}],start_date:days===7?'2026-10-28':'2026-10-05',end_date:'2026-11-03'}))};
@@ -64,4 +71,33 @@ test('区分 Cloudflare DNS/断网刷新/超时与真实未登录授权错误',(
  assert.equal(timeout.kind,'timeout');assert.equal(timeout.retryable,true);
  const auth=classifyWranglerCheckError('Error: You are not logged in. Please run `npx wrangler login`.');
  assert.equal(auth.kind,'auth');assert.equal(auth.retryable,false);assert.match(auth.message,/wrangler login/);
+});
+
+test('shouldSkipReferenceChecks 仅在当日五国基准完整核验后为续采跳过重复刷新',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'yq-ref-skip-')),root=pathToFileURL(dir+'/');
+ try{
+  const now=new Date('2026-11-29T06:00:00Z');
+  assert.equal(await shouldSkipReferenceChecks(['--skip-reference'],root,now),true);
+  assert.equal(await shouldSkipReferenceChecks(['--resume-categories'],root,now),false);
+  const seed=JSON.parse(await readFile(new URL('../data/market-gmv-reference.json',import.meta.url),'utf8'));
+  await writeFile(new URL('market-gmv-reference.json',root),JSON.stringify({...seed,check_status:'verified',verified_at:'2026-11-29T04:00:00Z'}));
+  const rates=Object.fromEntries(fxCurrencies.map(c=>[c,{rate:1}]));
+  const freight_checks=Object.fromEntries(MARKETS.map(m=>[m.code,{status:'verified'}]));
+  const tax_checks=Object.fromEntries(MARKETS.map(m=>[m.code,{goods:{status:'verified'},service:{status:'verified'}}]));
+  await writeFile(new URL('pricing-reference.json',root),JSON.stringify({checked_at:'2026-11-29T04:00:00Z',rates,fx_errors:{},freight_checks,tax_checks}));
+  assert.equal(await shouldSkipReferenceChecks(['--resume-categories'],root,now),true);
+  assert.equal(await shouldSkipReferenceChecks(['--resume-today'],root,now),true);
+  assert.equal(await shouldSkipReferenceChecks(['--market=VN'],root,now),false);
+  // 跨日后（北京时间 2026-11-30）必须重新核验。
+  assert.equal(await shouldSkipReferenceChecks(['--resume-categories'],root,new Date('2026-11-29T17:00:00Z')),false);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('parseScheduleInstallOptions 解析时间与总榜优先模式并校验互斥参数',()=>{
+ const parsed=parseScheduleInstallOptions(['node','src/schedule.ts','install','--time=08:15','--skip-categories']);
+ assert.deepEqual(parsed.customTime,{hour:8,minute:15});
+ assert.deepEqual(parsed.extraFlags,['--skip-categories']);
+ assert.match(parsed.modeLabel,/--skip-categories/);
+ assert.throws(()=>parseScheduleInstallOptions(['node','src/schedule.ts','install','--rankings-only','--skip-categories']),/不能同时指定/);
+ assert.throws(()=>parseScheduleInstallOptions(['node','src/schedule.ts','install','--time=25:00']),/--time=HH:MM/);
 });

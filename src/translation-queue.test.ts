@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fillTranslationCache,isCoolingDown,recordTranslationFailure,clearTranslationFailure,type TranslationFailure} from './translation-queue.ts';
-import {shouldResumeTranslationQueue,translationBatchNote} from './translation-refresh.ts';
+import {isCollectorBusy,shouldResumeTranslationQueue,translationBatchNote} from './translation-refresh.ts';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {titleKey} from './product-details.ts';
 import type {Translation,DetailCache} from './product-details.ts';
 const record=(name:string):Translation=>({name,zh:'商品 '+name,model:'local',generated_at:'now'});
@@ -49,4 +53,22 @@ test('未新增译名时跳过发布不得误报已发布；单条连续失败�
  assert.equal(isCoolingDown(f,'Stubborn 1',2000),true);
  clearTranslationFailure(failures,'Stubborn 1');
  assert.equal(isCoolingDown(failures.entries[titleKey('Stubborn 1')],'Stubborn 1',2000),false);
+});
+
+test('isCollectorBusy 同时识别 automation、daily 批次锁与单国报告锁，已退出进程不阻塞',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'yq-busy-')),root=pathToFileURL(dir+'/');
+ try{
+  assert.equal(await isCollectorBusy(root,['SG','VN']),false);
+  await writeFile(new URL('.batch.lock',root),JSON.stringify({pid:process.pid}));
+  assert.equal(await isCollectorBusy(root,['SG','VN']),true);
+  await writeFile(new URL('.batch.lock',root),JSON.stringify({pid:99999999}));
+  assert.equal(await isCollectorBusy(root,['SG','VN']),false);
+  await writeFile(new URL('.report-VN.lock',root),JSON.stringify({pid:process.pid}));
+  assert.equal(await isCollectorBusy(root,['SG','VN']),true);
+  await rm(new URL('.report-VN.lock',root));
+  await writeFile(new URL('automation-status.json',root),JSON.stringify({pid:process.pid}));
+  assert.equal(await isCollectorBusy(root,['SG','VN']),true);
+  await writeFile(new URL('automation-status.json',root),JSON.stringify({pid:process.pid,completed_at:'2026-11-29T00:00:00Z'}));
+  assert.equal(await isCollectorBusy(root,['SG','VN']),false);
+ }finally{await rm(dir,{recursive:true,force:true});}
 });

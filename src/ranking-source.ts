@@ -142,27 +142,34 @@ export async function openRankSource(market='SG') {
   } catch (e) { await browser.close(); throw e; }
 }
 
-async function inspectSharedRankTabs(markets:string[],profile:ActiveProfile,refresh:boolean){
- const {browser}=await connectSunBrowser(profile);
+export async function inspectSharedRankTabs(markets:string[],profile:ActiveProfile,refresh:boolean,options:{concurrency?:number;timeoutMs?:number;context?:BrowserContext;delayMs?:number}={}){
+ const connection=options.context?null:await connectSunBrowser(profile);
  try{
-  const context=browser.contexts()[0];
+  const context=options.context||connection!.browser.contexts()[0];
   if(!context)throw new Error('SunBrowser 会话不可用。');
-  const results=await Promise.all(markets.map(async market=>{
-   try{
-    const {page,opened,matchingTabs}=await openCountryRankTab(context,market,true);
-    const source=new OfficialRankSource(page,3000,market);
-    if(refresh&&!opened){
-     await page.addInitScript(isolateRankCategoryStorage,market);
-     await refreshRankPage(page,market);
-    }
-    if(refresh||opened){
-      await page.getByRole('heading',{name:'TikTok 热卖商品榜',exact:true}).waitFor({timeout:20000});
-      await page.getByText(marketInfo(market).english,{exact:true}).filter({visible:true}).first().waitFor({timeout:20000});
-    }
-    if(refresh)await source.ready();
-    else await source.assertMarket();
-    return {market,ready:true,refreshed:refresh,opened,matchingTabs};
-   }catch(error){return {market,ready:false,error:(error as Error).message.split('\n')[0]};}
+  const timeoutMs=options.timeoutMs??45_000,tabDelayMs=options.delayMs??3000;
+  const workerCount=Math.min(markets.length||1,Math.max(1,options.concurrency??(refresh?1:markets.length)));
+  const results:({market:string;ready:boolean;refreshed?:boolean;opened?:boolean;matchingTabs?:number;error?:string})[]=new Array(markets.length);
+  let cursor=0;
+  await Promise.all(Array.from({length:workerCount},async()=>{
+   while(cursor<markets.length){
+    const index=cursor++,market=markets[index]!;
+    try{
+     const {page,opened,matchingTabs}=await openCountryRankTab(context,market,true);
+     const source=new OfficialRankSource(page,tabDelayMs,market);
+     if(refresh&&!opened){
+      await page.addInitScript(isolateRankCategoryStorage,market);
+      await refreshRankPage(page,market);
+     }
+     if(refresh||opened){
+      await page.getByRole('heading',{name:'TikTok 热卖商品榜',exact:true}).waitFor({timeout:timeoutMs});
+      await page.getByText(marketInfo(market).english,{exact:true}).filter({visible:true}).first().waitFor({timeout:timeoutMs});
+     }
+     if(refresh)await source.ready();
+     else await source.assertMarket();
+     results[index]={market,ready:true,refreshed:refresh,opened,matchingTabs};
+    }catch(error){results[index]={market,ready:false,error:(error as Error).message.split('\n')[0]};}
+   }
   }));
   // 等五页都完成刷新后再复核，捕获共用登录状态导致的跨标签国家变化。
   for(const result of results.filter(r=>r.ready)){
@@ -172,14 +179,14 @@ async function inspectSharedRankTabs(markets:string[],profile:ActiveProfile,refr
    }catch(error){result.ready=false;Object.assign(result,{error:(error as Error).message});}
   }
   return results;
- }finally{await browser.close();}
+ }finally{await connection?.browser.close();}
 }
 
-export async function prepareRankTabs(markets:string[],refresh=false){
+export async function prepareRankTabs(markets:string[],refresh=false,concurrency?:number){
  const lock=await acquireReportLocks(markets);
  try{
   const profile=await resolveSunBrowserProfile(process.env,fetch,{});
-  const tabs=await inspectSharedRankTabs(markets,profile,refresh);
+  const tabs=await inspectSharedRankTabs(markets,profile,refresh,{concurrency});
   for(const tab of tabs){
    const status=!tab.ready?'待处理：'+tab.error:
     tab.opened?'已自动打开并确认国家':
@@ -227,7 +234,7 @@ export class OfficialRankSource {
     await this.assertMarket();
     const started = Date.now();
     let previous = "", unchanged = 0;
-    const pollMs = this.delayMs > 0 && this.delayMs < 1000 ? 300 : 500;
+    const pollMs = this.inClassify ? 300 : this.delayMs > 0 && this.delayMs < 1000 ? 300 : 500;
     while (Date.now() - started < 30_000) {
       const body = await this.page.locator("body").innerText();
       const issue = pageIssue(body);
@@ -478,8 +485,13 @@ export class OfficialRankSource {
     this.inClassify=true;
     this.delayMs=Math.min(this.delayMs,1500);
     try {
-      for (const category of categories) {
+      for (const [index, category] of categories.entries()) {
         if(progress?.completed.has(category.id))continue;
+        if (board.products.every(p => matches.has(p.key))) {
+          const remainingCategories = categories.length - index;
+          if (remainingCategories > 0) console.log(`近 ${board.period_days} 天已全部匹配完 ${board.products.length} 件上榜商品，跳过余下 ${remainingCategories} 个类目筛选。`);
+          break;
+        }
         let data!:Awaited<ReturnType<OfficialRankSource['collect']>>;
         for(let attempt=0;;attempt++){
           try{
@@ -505,10 +517,13 @@ export class OfficialRankSource {
         if(progress){progress.completed.add(category.id);await progress.save();}
         console.log(`${board.period_days} 天类别核对：${category.name}，${data.products.length} 件候选。`);
       }
+      let multiMatched = 0;
       for (const p of board.products) {
         const names = matches.get(p.key);
-        p.category = names?.size === 1 ? [...names][0]! : null;
+        if (names && names.size > 1) multiMatched++;
+        p.category = names?.size ? [...names][0]! : null;
       }
+      if (multiMatched) console.log(`近 ${board.period_days} 天有 ${multiMatched} 件商品命中多个筛选类目，已按首个官方类目归入。`);
       await this.category(null);
       return matches;
     } finally {

@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
-import type {Page} from 'playwright';
-import {OfficialRankSource, isTransientCategoryError} from './ranking-source.ts';
+import type {Page,BrowserContext} from 'playwright';
+import {OfficialRankSource, inspectSharedRankTabs, isTransientCategoryError} from './ranking-source.ts';
+import type {OfficialBoard,RankedProduct} from './ranking-model.ts';
+import {marketSource} from './markets.ts';
 
 test('筛选动作等待新的榜单响应与响应体完成，不能立即读取旧结果',async()=>{
  const events=new EventEmitter(),calls:string[]=[];let resolveResponse!:(v:unknown)=>void;
@@ -133,4 +135,40 @@ test('切换统计周期、每页条数及总榜页签经过 tableAction 响应�
  assert.equal(actions.length,2);
  const res=await source.collect(1,false,undefined,undefined,{skipImages:true});
  assert.equal(res.products.length,1);assert.equal(res.products[0]!.image_url,null);
+});
+
+test('多类目命中按首个官方类目归入，且全部上榜商品归类后提前停止余下筛选',async()=>{
+ const page=Object.assign(new EventEmitter(),{
+  url:()=>marketSource('SG'),
+  getByText:()=>({filter:()=>({first:()=>({isVisible:async()=>true})})}),
+  locator:()=>({innerText:async()=>''}),
+ }) as unknown as Page;
+ const source=new OfficialRankSource(page,3000,'SG');
+ const selected:string[]=[];
+ const makeProduct=(key:string,rank:number):RankedProduct=>({key,rank,name:key,shop:'Shop',price_range:'S$5',rating:'5',gmv_text:'$100',gmv_low:100,gmv_high:100,clicks_text:'10',ctr_text:'1%',source_rank_text:String(rank),product_id:null,product_url:null,category:null,image_url:null});
+ source.category=async id=>{if(id)selected.push(id);source.categoryId=id;};
+ source.collect=async()=>({products:source.categoryId==='c1'?[makeProduct('p1',1)]:[makeProduct('p1',1),makeProduct('p2',2)],expectedCount:2,complete:true});
+ const board:OfficialBoard={period_days:7,start_date:'2026-11-01',end_date:'2026-11-07',source_timezone:'UTC',metric:'official_hot_products_order_with_gmv_ranges',products:[makeProduct('p1',1),makeProduct('p2',2)],expected_count:2,complete:true,qr_binding_version:2};
+ await source.classify(board,[{id:'c1',name:'类目甲'},{id:'c2',name:'类目乙'},{id:'c3',name:'类目丙'}]);
+ assert.deepEqual(selected,['c1','c2']);
+ assert.equal(board.products[0]!.category,'类目甲');
+ assert.equal(board.products[1]!.category,'类目乙');
+});
+
+test('inspectSharedRankTabs 刷新标签页遵守并发限制且不并发抢占',async()=>{
+ let activeReloads=0,maxReloads=0;
+ const row=Array(8).fill('item');
+ const makeTab=(code:string)=>Object.assign(new EventEmitter(),{
+  url:()=>marketSource(code),
+  addInitScript:async()=>{},
+  reload:async()=>{activeReloads++;maxReloads=Math.max(maxReloads,activeReloads);await new Promise(r=>setTimeout(r,20));activeReloads--;},
+  getByRole:()=>({waitFor:async()=>{}}),
+  getByText:()=>({filter:()=>({first:()=>({waitFor:async()=>{},isVisible:async()=>true})})}),
+  locator:(sel:string)=>sel==='body'?{innerText:async()=>''}:{evaluateAll:async()=>[row]},
+ }) as unknown as Page;
+ const pages=[makeTab('SG'),makeTab('MY')];
+ const context={pages:()=>pages,newPage:async()=>{throw new Error('unexpected newPage');}} as unknown as BrowserContext;
+ const res=await inspectSharedRankTabs(['SG','MY'],{user_id:'p',ws:{puppeteer:'ws://127.0.0.1:9222'}},true,{concurrency:1,context,delayMs:0});
+ assert.equal(maxReloads,1);
+ assert.deepEqual(res.map(r=>[r.market,r.ready,r.refreshed]),[['SG',true,true],['MY',true,true]]);
 });
