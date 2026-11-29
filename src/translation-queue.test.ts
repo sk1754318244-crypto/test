@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fillTranslationCache} from './translation-queue.ts';
-import {shouldResumeTranslationQueue} from './translation-refresh.ts';
+import {fillTranslationCache,isCoolingDown,recordTranslationFailure,clearTranslationFailure,type TranslationFailure} from './translation-queue.ts';
+import {shouldResumeTranslationQueue,translationBatchNote} from './translation-refresh.ts';
 import {titleKey} from './product-details.ts';
 import type {Translation,DetailCache} from './product-details.ts';
 const record=(name:string):Translation=>({name,zh:'商品 '+name,model:'local',generated_at:'now'});
@@ -31,4 +31,22 @@ test('发布失败不阻断剩余译名续补，仅在已完成或无进展防�
  assert.equal(shouldResumeTranslationQueue({interrupted:true,remainingCount:100,gained:0,specSafe:false}),true);
  assert.equal(shouldResumeTranslationQueue({interrupted:true,remainingCount:100,gained:0,specSafe:true}),false);
  assert.equal(shouldResumeTranslationQueue({interrupted:false,remainingCount:0,gained:5,specSafe:false}),false);
+});
+test('未新增译名时跳过发布不得误报已发布；单条连续失败记录原因并进入冷却',async()=>{
+ assert.equal(translationBatchNote({canPublish:true,gained:0,publishCode:0}),'本轮未新增有效译名，已跳过发布，继续后台补译。');
+ assert.equal(translationBatchNote({canPublish:true,gained:2,publishCode:0}),'本批已发布；剩余译名将自动续补。');
+ assert.equal(translationBatchNote({canPublish:true,gained:2,publishCode:1}),'本轮发布未完成，但已保留本地译名并继续后台补译。');
+ const cache:DetailCache<Translation>={version:1,entries:{}},failures:DetailCache<TranslationFailure>={version:1,entries:{}};
+ for(let attempt=1;attempt<=3;attempt++){
+  await fillTranslationCache(['Stubborn 1'],cache,{
+   translate:async()=>[],
+   checkpoint:async()=>{},
+   onItemFailed:(name,reason,finalPass)=>{if(finalPass)recordTranslationFailure(failures,name,reason,{now:1000});}
+  },[1]);
+ }
+ const f=failures.entries[titleKey('Stubborn 1')];
+ assert.ok(f&&f.attempts===3&&f.cooldown_until);
+ assert.equal(isCoolingDown(f,'Stubborn 1',2000),true);
+ clearTranslationFailure(failures,'Stubborn 1');
+ assert.equal(isCoolingDown(failures.entries[titleKey('Stubborn 1')],'Stubborn 1',2000),false);
 });

@@ -58,3 +58,19 @@ export function hasFreshPricingReference(value:unknown,startedAt:string){
  const fresh=(s?:string)=>Number.isFinite(Date.parse(s||''))&&Date.parse(s!)>=start;
  return !!r&&(Object.values(r.rates||{}).some(f=>fresh(f.fetched_at))||Object.values(r.freight_checks||{}).some(c=>c.status==='verified'&&fresh(c.verified_at))||Object.values(r.tax_checks||{}).some(c=>Object.values(c).some(x=>x.status==='verified'&&fresh(x.verified_at))));
 }
+
+export type WranglerCheckClassification={kind:'network'|'timeout'|'auth'|'unknown';retryable:boolean;message:string};
+// 先识别断网、DNS 与超时异常（包括刷新 Token 时断网提示），避免把临时网络波动误报为登录失效。
+export function classifyWranglerCheckError(output:string,timedOut=false):WranglerCheckClassification{
+ const text=String(output||'');
+ if(timedOut||/超过最长运行时间|ETIMEDOUT|ESOCKETTIMEDOUT|request timed out/i.test(text)){
+  return {kind:'timeout',retryable:true,message:'Cloudflare 发布条件检查超时，已重试仍未完成，现有登录授权未被清除，请稍后重试。'};
+ }
+ if(/Unable to resolve Cloudflare|could not be reached|network problem \(connectivity|stored credentials were left unchanged|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|EHOSTUNREACH|fetch failed|socket hang up/i.test(text)){
+  return {kind:'network',retryable:true,message:'Cloudflare 网络或认证服务器暂时不可达（DNS/连接异常），已重试仍未恢复，现有登录授权未被清除。'};
+ }
+ if(/not logged in|npx wrangler login|CLOUDFLARE_API_TOKEN|Authentication error|invalid login|OAuth.*expired|credentials.*invalid|code:\s*10000|\b(?:401|403)\b/i.test(text)){
+  return {kind:'auth',retryable:false,message:'Cloudflare 发布授权检查失败，请在本机终端运行 npx wrangler login 恢复授权。'};
+ }
+ return {kind:'unknown',retryable:false,message:'Cloudflare 发布条件检查失败（请查看日志详情；若确属授权失效再运行 npx wrangler login）。'};
+}

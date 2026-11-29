@@ -1,4 +1,5 @@
 import {appendFile,mkdir,readFile,unlink,open} from 'node:fs/promises';
+import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {pinnedSunBrowserEnvironment} from './browser.ts';
@@ -8,7 +9,7 @@ import {acquireRunLock} from './run-lock.ts';
 import {acquireReportLocks} from './report-lock.ts';
 import {prepareRankTabs} from './ranking-source.ts';
 import {atomicJson} from './atomic-file.ts';
-import {deploymentUrl,freshSnapshots,publicationDecision,hasFreshPricingReference,websiteDataStatus,automationCompletion,type AutomationState} from './automation-model.ts';
+import {deploymentUrl,freshSnapshots,publicationDecision,hasFreshPricingReference,websiteDataStatus,automationCompletion,classifyWranglerCheckError,type AutomationState} from './automation-model.ts';
 import {beijingTimestamp} from './publication-model.ts';
 import {dateKey} from './ranking-model.ts';
 import {runProjectTask,spawnProjectTask} from './project-task.ts';
@@ -50,7 +51,7 @@ if(command==='status'){
   console.log(receipt?.deployed_at?'网站最近发布：'+beijingTimestamp(receipt.deployed_at)+'（北京时间）':'网站最近发布：暂无成功上传回执。');
   const descriptions={current:'与最近成功发布的版本一致',pending:publishingThisRun?'本机有更新，等待本轮统一发布':'本机有更新尚未发布，可运行 npm run auto -- --publish-only',unknown:'暂无可核对的发布回执', 'local-unavailable':'本机暂无有效快照'};
   for(const s of websiteDataStatus(await reports(),receipt,MARKETS.map(m=>m.code)))console.log(`${s.market} 网站数据：${descriptions[s.state]}；本机采集日 ${s.local_date||'未知'}；已发布采集日 ${s.published_date||'未知'}${s.published_date&&s.published_date!==dateKey()?'（仍为旧采集日）':''}。`);
-  try{const t=JSON.parse(await readFile(new URL('translation-status.json',rankingsRoot),'utf8'));console.log(`后台译名：${t.phase}；${t.completed}/${t.total}；剩余 ${t.remaining??'处理中'}`);}catch{}
+  try{const t=JSON.parse(await readFile(new URL('translation-status.json',rankingsRoot),'utf8'));console.log(`后台译名：${t.phase}；${t.completed}/${t.total}；剩余 ${t.remaining??'处理中'}${t.cooling_down?`（含冷却待人工核对 ${t.cooling_down}）`:''}`);}catch{}
   for(const m of MARKETS){try{const s=JSON.parse(await readFile(new URL('refresh-status.json',marketOutput(m.code)),'utf8'));console.log(`${m.name}：${s.step}（${s.updated_at}）`);}catch{console.log(m.name+'：暂无采集进度。');}}
   process.exit(0);
 }
@@ -116,9 +117,25 @@ async function preflight(collection:boolean){
   }
 }
 async function checkPublication(){
-  const check=await run(wrangler,['pages','deployment','list','--project-name',config.projectName,'--json'],60000,true);
-  if(check.code!==0)throw new Error('Cloudflare 发布授权检查失败，请在本机终端运行 npx wrangler login 恢复授权。');
-  console.log('Cloudflare：现有发布授权可用。');
+  const maxAttempts=3;
+  for(let attempt=1;attempt<=maxAttempts;attempt++){
+    let code=1,output='',timedOut=false;
+    try{
+      ({code,output}=await run(wrangler,['pages','deployment','list','--project-name',config.projectName,'--json'],60000,true));
+    }catch(error){
+      const msg=error instanceof Error?error.message:String(error);
+      if(/停止|中断/.test(msg)&&!/超过最长运行时间/.test(msg))throw error;
+      output=msg;timedOut=/超过最长运行时间|timeout/i.test(msg);
+    }
+    if(code===0){console.log('Cloudflare：现有发布授权可用。');return;}
+    const classified=classifyWranglerCheckError(output,timedOut);
+    if(classified.retryable&&attempt<maxAttempts){
+      console.warn(`Cloudflare 发布检查遇${classified.kind==='timeout'?'超时':'网络波动'}，3 秒后第 ${attempt+1}/${maxAttempts} 次重试（保留现有授权）…`);
+      await delay(3000);
+      continue;
+    }
+    throw new Error(classified.message);
+  }
 }
 if(command==='check'){
   try{await preflight(!args.includes('--publish-only'));if(publish)await checkPublication();console.log('运行条件检查通过。');}catch(error){console.error((error as Error).message);process.exitCode=1;}

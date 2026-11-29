@@ -4,15 +4,20 @@ import {fileURLToPath} from 'node:url';
 import {MARKETS,marketOutput,rankingsRoot,assertMarketSnapshot} from './markets.ts';
 import {acquireRunLock} from './run-lock.ts';
 import {acquireReportLocks} from './report-lock.ts';
-import {translationCache,translateBatch,translateTitleParts,attachProductDetails,titleKey,usableTranslation,safeImageUrl,safeImageData} from './product-details.ts';
+import {translationCache,detailCache,translateBatch,translateTitleParts,attachProductDetails,titleKey,usableTranslation,safeImageUrl,safeImageData} from './product-details.ts';
 import type {Translation} from './product-details.ts';
-import {fillTranslationCache} from './translation-queue.ts';
+import {fillTranslationCache,isCoolingDown,recordTranslationFailure,clearTranslationFailure,type TranslationFailure} from './translation-queue.ts';
 import {atomicJson} from './atomic-file.ts';
 import {saveLatestReport} from './refresh-report.ts';
 import {runProjectTask,spawnProjectTask} from './project-task.ts';
 
 export function shouldResumeTranslationQueue(options:{interrupted:boolean;remainingCount:number;gained:number;specSafe:boolean}){
  return !!(options.interrupted&&options.remainingCount>0&&(options.gained>0||!options.specSafe));
+}
+export function translationBatchNote(options:{canPublish:boolean;gained:number;publishCode:number}){
+ if(!options.canPublish)return '已保留本机译名，继续后台补译（未发布线上）。';
+ if(options.gained<=0)return '本轮未新增有效译名，已跳过发布，继续后台补译。';
+ return options.publishCode?'本轮发布未完成，但已保留本地译名并继续后台补译。':'本批已发布；剩余译名将自动续补。';
 }
 
 async function waitForCollector(){
@@ -61,13 +66,20 @@ async function main(){
   }
   await waitForCollector();let names=await currentNames();
   await status({phase:'translating',total:names.length});
-  const cachePath=new URL('../data/product-translations.json',import.meta.url),cacheLockPath=new URL('../data/.product-translations.lock',import.meta.url),cacheLock=await acquireRunLock(cacheLockPath);
+  const cachePath=new URL('../data/product-translations.json',import.meta.url),failurePath=new URL('../data/product-translation-failures.json',import.meta.url),cacheLockPath=new URL('../data/.product-translations.lock',import.meta.url),cacheLock=await acquireRunLock(cacheLockPath);
   await cacheLock.writeFile(JSON.stringify({pid:process.pid,started_at:started}));let result,interrupted=false,gained=0;
+  const retryFailed=process.argv.includes('--retry-failed');
+  let failures=await detailCache<TranslationFailure>('product-translation-failures.json');
   try{
    const cache=await translationCache();
+   for(const name of names)if(usableTranslation(name,cache.entries[titleKey(name)]))clearTranslationFailure(failures,name);
    const validCount=()=>Object.values(cache.entries).filter(t=>typeof t?.name==='string'&&usableTranslation(t.name,t)).length;
    const initialValid=validCount(),configured=Number(process.env.TRANSLATION_RUN_BUDGET_MS||900000),budget=Number.isFinite(configured)?Math.min(3600000,Math.max(60000,configured)):900000,deadline=Date.now()+budget;
-   let progress={completed:0,total:names.length};const attempted=new Set<string>();let pending=names;
+   let progress={completed:validCount(),total:names.length},lastLoggedDone=-1,lastRejectReason='';
+   const attempted=new Set<string>();
+   const coolingInitial=names.filter(name=>!usableTranslation(name,cache.entries[titleKey(name)])&&!retryFailed&&isCoolingDown(failures.entries[titleKey(name)],name));
+   if(coolingInitial.length)console.log(`跳过冷却中难译标题 ${coolingInitial.length} 条（记录见 data/product-translation-failures.json，可在 data/product-translation-reviews.json 人工补录或加 --retry-failed 重试）。`);
+   let pending=names.filter(name=>retryFailed||!isCoolingDown(failures.entries[titleKey(name)],name));
    while(pending.length){
    for(const name of pending)attempted.add(name);
    const round=await fillTranslationCache(pending,cache,{
@@ -76,20 +88,38 @@ async function main(){
      await waitForCollector();
      if(Date.now()>=deadline)return [];
      await status({pass:pass+1,batch_size:batch.length});
-     if(pass===2||process.argv.includes('--spec-safe')){const records:Translation[]=[];for(const name of batch){const r=await translateTitleParts(name);if(r)records.push(r);}return records;}
+     lastRejectReason='';
+     if(pass===2||process.argv.includes('--spec-safe')){const records:Translation[]=[];for(const name of batch){const r=await translateTitleParts(name,{onFailure:reason=>{lastRejectReason=reason;}});if(r)records.push(r);}return records;}
      return translateBatch(batch);
     },
-    checkpoint:async()=>{await atomicJson(cachePath,cache);await status({...progress,remaining:progress.total-progress.completed,phase:'translating'});},
-    progress:()=>{progress={completed:names.filter(name=>usableTranslation(name,cache.entries[titleKey(name)])).length,total:names.length};console.log(`中文译名：${progress.completed}/${progress.total}。`);},
+    onItemSuccess:name=>clearTranslationFailure(failures,name),
+    onItemFailed:(name,reason,finalPass)=>{
+     const detail=lastRejectReason||reason;lastRejectReason='';
+     if(!finalPass)return;
+     const entry=recordTranslationFailure(failures,name,detail);
+     console.warn(entry.cooldown_until?`[译名冷却] ${name.slice(0,60)}：${entry.last_error}（连续失败 ${entry.attempts} 次，暂停 24 小时）`:`[译名待核对] ${name.slice(0,60)}：${entry.last_error}（第 ${entry.attempts}/3 次）`);
+    },
+    checkpoint:async()=>{
+     await Promise.all([atomicJson(cachePath,cache),atomicJson(failurePath,failures)]);
+     const coolingCount=names.filter(name=>!usableTranslation(name,cache.entries[titleKey(name)])&&isCoolingDown(failures.entries[titleKey(name)],name)).length;
+     await status({...progress,remaining:progress.total-progress.completed,cooling_down:coolingCount,phase:'translating'});
+    },
+    progress:()=>{
+     const doneCount=names.filter(name=>usableTranslation(name,cache.entries[titleKey(name)])).length;
+     progress={completed:doneCount,total:names.length};
+     if(doneCount!==lastLoggedDone){lastLoggedDone=doneCount;console.log(`中文译名：${progress.completed}/${progress.total}。`);}
+    },
     error:message=>console.warn('本批待缩小重试：'+message)
    },process.argv.includes('--spec-safe')?[1,1]:undefined);
    if(round.interrupted){interrupted=true;break;}
    // 队列暂停期间若每日任务换了榜单，把新标题一起补上，避免重复启动被合并后漏掉新增商品。
-   await waitForCollector();names=await currentNames();pending=names.filter(name=>!attempted.has(name));
+   await waitForCollector();names=await currentNames();pending=names.filter(name=>!attempted.has(name)&&(retryFailed||!isCoolingDown(failures.entries[titleKey(name)],name)));
    }
+   await atomicJson(failurePath,failures);
    const remaining=names.filter(name=>!usableTranslation(name,cache.entries[titleKey(name)]));result={total:names.length,completed:names.length-remaining.length,remaining};
    gained=validCount()-initialValid;
-   await status({completed:result.completed,total:result.total,remaining:result.remaining.length});
+   const coolingNow=remaining.filter(name=>!retryFailed&&isCoolingDown(failures.entries[titleKey(name)],name)).length;
+   await status({completed:result.completed,total:result.total,remaining:result.remaining.length,cooling_down:coolingNow});
   }finally{await cacheLock.close();await unlink(cacheLockPath);}
   await waitForCollector();await status({phase:'applying'});
   for(const m of MARKETS){const reportLock=await acquireReportLocks([m.code]);
@@ -105,11 +135,13 @@ async function main(){
    await status({phase:'publishing'});
    publishCode=await runProjectTask('src/automation.ts',['--publish-only']).done;
   }
-  const resume=shouldResumeTranslationQueue({interrupted,remainingCount:result.remaining.length,gained,specSafe:process.argv.includes('--spec-safe')});
-  await status({phase:resume?'queued':result.remaining.length||publishCode?'partial':'complete',remaining:result.remaining.length,completed_at:new Date().toISOString(),publish_exit_code:publishCode});
-  if(resume){const args=process.argv.slice(2).filter(a=>!a.startsWith('--after-ms='));if(!gained&&!args.includes('--spec-safe'))args.push('--spec-safe');const child=spawnProjectTask('src/translation-refresh.ts',[...args,'--after-ms=5000'],{stdio:'inherit',detached:process.platform!=='win32'});child.on('error',e=>console.error('补译续队列未能启动：'+e.message));child.unref();console.log(publishCode?'本轮发布未完成，但已保留本地译名并继续后台补译。':'本批已发布；剩余译名将自动续补。');}
-  console.log(`译名已补齐 ${result.completed}/${result.total}；剩余 ${result.remaining.length}；发布退出码 ${publishCode}。`);
-  if(!resume&&(result.remaining.length||publishCode))process.exitCode=2;
+  const activeRemaining=result.remaining.filter(name=>retryFailed||!isCoolingDown(failures.entries[titleKey(name)],name));
+  const coolingDownCount=result.remaining.length-activeRemaining.length;
+  const resume=shouldResumeTranslationQueue({interrupted,remainingCount:activeRemaining.length,gained,specSafe:process.argv.includes('--spec-safe')});
+  await status({phase:resume?'queued':result.remaining.length||publishCode?'partial':'complete',remaining:result.remaining.length,cooling_down:coolingDownCount,completed_at:new Date().toISOString(),publish_exit_code:publishCode});
+  if(resume){const args=process.argv.slice(2).filter(a=>!a.startsWith('--after-ms='));if(!gained&&!args.includes('--spec-safe'))args.push('--spec-safe');const child=spawnProjectTask('src/translation-refresh.ts',[...args,'--after-ms=5000'],{stdio:'inherit',detached:process.platform!=='win32'});child.on('error',e=>console.error('补译续队列未能启动：'+e.message));child.unref();console.log(translationBatchNote({canPublish,gained,publishCode}));}
+  console.log(`译名已补齐 ${result.completed}/${result.total}；剩余 ${result.remaining.length}${coolingDownCount?`（其中 ${coolingDownCount} 条进入冷却待人工核对）`:''}；发布退出码 ${publishCode}。`);
+  if(!resume&&(activeRemaining.length||publishCode))process.exitCode=2;
  }catch(error){await status({phase:'failed',error:(error as Error).message,completed_at:new Date().toISOString()});throw error;}
  finally{await lock.close();await unlink(lockPath);}
 }

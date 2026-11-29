@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {freshSnapshots,publicationDecision,deploymentUrl,shouldRetryCollection,websiteDataStatus,automationCompletion} from './automation-model.ts';
+import {freshSnapshots,publicationDecision,deploymentUrl,shouldRetryCollection,websiteDataStatus,automationCompletion,classifyWranglerCheckError} from './automation-model.ts';
 import {publicationManifest} from './publication-model.ts';
 import {marketSource} from './markets.ts';
 
@@ -53,4 +53,15 @@ test('仅参考资料发布与本机模式的完成提示不能声称商品榜�
  assert.match(reference,/参考资料已发布/);assert.match(reference,/商品榜未更新/);
  assert.match(automationCompletion(false,false,false,''),/未发布网站/);
  assert.match(automationCompletion(true,true,false,'https://example.com/'),/部分国家、字段或总结未完成/);
+});
+
+test('区分 Cloudflare DNS/断网刷新/超时与真实未登录授权错误',()=>{
+ const dns=classifyWranglerCheckError('Unable to resolve Cloudflare\'s API hostname (api.cloudflare.com or dash.cloudflare.com).');
+ assert.equal(dns.kind,'network');assert.equal(dns.retryable,true);assert.ok(!dns.message.includes('wrangler login'));
+ const tokenNetwork=classifyWranglerCheckError('Your auth token has expired and could not be refreshed because the Cloudflare auth server could not be reached. This is usually a network problem (connectivity, proxy, or IPv6), not an invalid login: your stored credentials were left unchanged.');
+ assert.equal(tokenNetwork.kind,'network');assert.equal(tokenNetwork.retryable,true);assert.ok(!tokenNetwork.message.includes('wrangler login'));
+ const timeout=classifyWranglerCheckError('Cloudflare pages deployment list 超过最长运行时间，已停止；此前有效数据保留。',true);
+ assert.equal(timeout.kind,'timeout');assert.equal(timeout.retryable,true);
+ const auth=classifyWranglerCheckError('Error: You are not logged in. Please run `npx wrangler login`.');
+ assert.equal(auth.kind,'auth');assert.equal(auth.retryable,false);assert.match(auth.message,/wrangler login/);
 });

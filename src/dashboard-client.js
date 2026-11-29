@@ -318,7 +318,6 @@ function drawTable() {
     const arrow=active?(sortDir==='asc'?'↑':'↓'):'↕';
     return '<th scope="col" aria-sort="'+ariaSort+'"><button type="button" class="sort-header'+(active?' is-sorted':'')+'" data-sort-col="'+key+'" data-default-dir="'+defDir+'">'+esc(h)+'<span class="sort-arrow" aria-hidden="true">'+arrow+'</span></button></th>';
   });
-  if(view==='official')headCells.push('<th scope="col" class="action-col">试算</th>');
   $('table-head').innerHTML='<tr>'+headCells.join('')+'</tr>';
   $('empty').hidden=tableRows.length>0;
   if(view==='categories'){
@@ -389,7 +388,9 @@ function drawTablePage() {
         }
         if(product && j===1){
           const zhCue=product.name_zh?'<span class="zh-cue" title="悬停查看中文译名">译</span>':'';
-          return '<td class="product-title-cell"><button type="button" class="product-name" data-name-index="'+i+'" data-translation="'+esc(product.name_zh)+'" aria-haspopup="dialog" aria-controls="product-detail">'+esc(c)+'</button>'+zhCue+'</td>';
+          const calcBtn=view==='official'?'<button type="button" class="quiet row-calc-btn" data-calc-index="'+i+'" title="去定价计算器按'+esc(currentMarket.name)+'站试算">按'+esc(currentMarket.name)+'站试算</button>':'';
+          const metaRow=zhCue||calcBtn?'<div class="product-title-actions">'+zhCue+calcBtn+'</div>':'';
+          return '<td class="product-title-cell"><button type="button" class="product-name" data-name-index="'+i+'" data-translation="'+esc(product.name_zh)+'" aria-haspopup="dialog" aria-controls="product-detail">'+esc(c)+'</button>'+metaRow+'</td>';
         }
         if(product && view==='official' && j===3)return '<td><span class="metric-pill metric-gmv">'+esc(c)+'</span></td>';
         if(product && view==='official' && j===5)return '<td><span class="metric-pill metric-ctr">'+esc(c)+'</span></td>';
@@ -397,7 +398,6 @@ function drawTablePage() {
         if(product && view==='official' && j===8)return '<td><span class="rating-pill">'+(c==='0'||c==='未知'?'—':'★ '+esc(c))+'</span></td>';
         return '<td>'+esc(c)+'</td>';
       });
-      if(product && view==='official')cells.push('<td class="action-col"><button type="button" class="quiet row-calc-btn" data-calc-index="'+i+'" title="去定价计算器按'+esc(currentMarket.name)+'站试算">去试算</button></td>');
       return '<tr>'+cells.join('')+'</tr>';
     }).join('');
   }

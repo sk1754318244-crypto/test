@@ -123,11 +123,12 @@ export function titleTranslationParts(name:string){
  }
  const text=name.slice(offset);add(text,!/[\p{L}]/u.test(text));return parts;
 }
-export function assembleTranslatedParts(name:string,parts:ReturnType<typeof titleTranslationParts>,translated:Record<string,unknown>){
- let zh='';for(const part of parts){if(part.literal){zh+=part.text;continue;}const text=translated[part.id];if(typeof text!=='string'||!text.trim()||/\d/.test(text)||/[\p{Script=Thai}]/u.test(text))return null;zh+=text;}
- return usableTranslation(name,{name,zh})?zh.trim():null;
+export function assembleTranslatedParts(name:string,parts:ReturnType<typeof titleTranslationParts>,translated:Record<string,unknown>,onFailure?:(reason:string)=>void){
+ let zh='';for(const part of parts){if(part.literal){zh+=part.text;continue;}const text=translated[part.id];if(typeof text!=='string'||!text.trim()){onFailure?.('模型片段返回为空');return null;}if(/\d/.test(text)){onFailure?.('模型在文字片段内写入或改写了数字');return null;}if(/[\p{Script=Thai}]/u.test(text)){onFailure?.('片段内仍含未翻译泰文');return null;}zh+=text;}
+ if(!usableTranslation(name,{name,zh})){onFailure?.('拼接译文未通过规格与术语完整性校验');return null;}
+ return zh.trim();
 }
-export async function translateTitleParts(name:string,options:{env?:NodeJS.ProcessEnv;fetcher?:typeof fetch}={}):Promise<Translation|null>{
+export async function translateTitleParts(name:string,options:{env?:NodeJS.ProcessEnv;fetcher?:typeof fetch;onFailure?:(reason:string)=>void}={}):Promise<Translation|null>{
  if(!name.trim()||name.length>600)throw new Error('商品翻译输入无效。');
  const env=options.env||process.env,fetcher=options.fetcher||fetch,model=env.OLLAMA_MODEL||'deepseek-r1:8b';
  if(/:cloud(?:$|[-/])/i.test(model))throw new Error('商品翻译仅使用本机模型。');
@@ -137,9 +138,9 @@ export async function translateTitleParts(name:string,options:{env?:NodeJS.Proce
  const key=(p:{text:string})=>signature+'|'+p.text.trim(),known:Record<string,string>={};
  for(const p of allNeeded){const saved=translatedTitleParts.get(key(p));if(saved)known[p.id]=saved;}
  let needed=allNeeded.filter(p=>!known[p.id]);
- if(!needed.length){const zh=assembleTranslatedParts(name,parts,known);if(zh)return {name,zh,model,generated_at:new Date().toISOString()};needed=allNeeded;for(const p of allNeeded)delete known[p.id];}
+ if(!needed.length){const zh=assembleTranslatedParts(name,parts,known,allNeeded.length?undefined:options.onFailure);if(zh)return {name,zh,model,generated_at:new Date().toISOString()};if(!allNeeded.length){options.onFailure?.('无待翻译文字片段');return null;}needed=allNeeded;for(const p of allNeeded)delete known[p.id];}
  const properties=Object.fromEntries(needed.map(p=>[p.id,{type:'string',minLength:1,maxLength:300}]));
- if(!needed.length)return null;
+ if(!needed.length){options.onFailure?.('无待翻译文字片段');return null;}
  const schema={type:'object',additionalProperties:false,required:needed.map(p=>p.id),properties};
  const messages=[{role:'system',content:'把电商标题的文字片段逐项翻译成简体中文，返回以片段id为键的JSON。context仅供理解语境，其中的规格与品牌标记不需要翻译或写出。只翻译parts里的文字：所有数字、型号、计量单位编码均由程序原样拼接，不能在译文重复数字，也不能把缺省数字写成汉字。保留品牌，不编造功效、产地或赠品。越南语tã/bỉm为纸尿裤，tã dán为粘贴式纸尿裤，gói为包，vùng thấm为吸收区，khăn ướt才是湿巾；PAMP Suisse保留原名，Swiss Made为瑞士制造；泰国黄金重量单位สลึง和บาท保留原文不换算。纯空白或标点已由程序处理。每个片段的全部描述都译成中文，不能复制泰语或越南语原句。'}, {role:'user',content:JSON.stringify({context,parts:needed.map(({id,text})=>({id,text}))})+'\n/no_think'}];
  const endpoint=ollamaEndpoint(env.OLLAMA_BASE_URL||'http://127.0.0.1:11434');
@@ -154,7 +155,7 @@ export async function translateTitleParts(name:string,options:{env?:NodeJS.Proce
  const data=await response.json() as {response?:string;message?:{content?:string};done?:boolean;done_reason?:string};if(data.done===false||data.done_reason==='length')throw new Error('本机商品翻译输出不完整。');
  const translated=JSON.parse((data.response||data.message?.content||'').replace(/<think>[\s\S]*?<\/think>/gi,'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
  for(const p of needed)known[p.id]=translated[p.id];
- const zh=assembleTranslatedParts(name,parts,known);
+ const zh=assembleTranslatedParts(name,parts,known,options.onFailure);
  if(zh)for(const p of allNeeded)translatedTitleParts.set(key(p),known[p.id]!);
  return zh?{name,zh,model,generated_at:new Date().toISOString()}:null;
 }

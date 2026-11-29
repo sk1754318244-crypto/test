@@ -57,6 +57,9 @@ test('困难标题按片段翻译，品牌、型号、数字和包装数由程�
  const name='Combo 4 Lon Hipp Organic 800g',parts=titleTranslationParts(name),needed=parts.filter(p=>!p.literal);
  assert.equal(needed.length,1);assert.equal(assembleTranslatedParts(name,parts,{[needed[0]!.id]:'组合装'}),'组合装4罐 Hipp Organic 800g');
  assert.equal(assembleTranslatedParts(name,parts,{[needed[0]!.id]:'组合装2'}),null);
+ let rejectReason='';
+ assert.equal(assembleTranslatedParts(name,parts,{[needed[0]!.id]:'组合装2'},reason=>{rejectReason=reason;}),null);
+ assert.match(rejectReason,/数字/);
  assert.equal(assembleTranslatedParts(name,parts,{}),null);
  const thai='แหวน 1 สลึง ทองคำแท้ 96.5% ห้างทองนพเก้าเพชรบุรี',plan=titleTranslationParts(thai),words=Object.fromEntries(plan.filter(p=>!p.literal).map(p=>[p.id,'黄金戒指']));
  assert.ok(assembleTranslatedParts(thai,plan,words)?.includes('ห้างทองนพเก้าเพชรบุรี'));

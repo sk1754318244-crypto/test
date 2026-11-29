@@ -13,6 +13,7 @@ dist/
 # Reusable local product media and translation caches; published snapshot embeds the needed data.
 /data/product-translations.json
 /data/product-translation-reviews.json
+/data/product-translation-failures.json
 /data/product-images.json
 /data/product-images-*.json
 /data/.product-*.lock
