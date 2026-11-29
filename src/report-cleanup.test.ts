@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm, access } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -77,6 +77,36 @@ test('日志清理只删除超过保留期的按日归档日志，保留 daily.l
     assert.equal(await exists(new URL('daily.log', logs)), true);
     assert.equal(await exists(new URL('auto-2026-11-01T00-00-00Z.log', logs)), false);
     assert.equal(await exists(new URL('auto-2026-11-25T00-00-00Z.log', logs)), true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('超大 daily.log 与 daily-error.log 按字节上限截断并保留最新完整行', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'yq-log-trim-'));
+  const logs = pathToFileURL(dir + '/');
+  try {
+    const lines = Array.from({ length: 30 }, (_, i) => `日志记录-${String(i).padStart(2, '0')} 内容校验 OK\n`).join('');
+    await writeFile(new URL('daily.log', logs), lines);
+    await writeFile(new URL('daily-error.log', logs), lines);
+
+    const dry = await pruneLogs(logs, { today: '2026-11-27', retainDays: 14, maxDailyLogBytes: 500, keepDailyLogBytes: 220, dryRun: true });
+    assert.equal(dry.trimmed, 2);
+    assert.ok(dry.freedBytes > 0);
+    assert.equal(await readFile(new URL('daily.log', logs), 'utf8'), lines);
+
+    const res = await pruneLogs(logs, { today: '2026-11-27', retainDays: 14, maxDailyLogBytes: 500, keepDailyLogBytes: 220 });
+    assert.equal(res.removed, 0);
+    assert.equal(res.trimmed, 2);
+    assert.equal(res.freedBytes, dry.freedBytes);
+
+    for (const file of ['daily.log', 'daily-error.log']) {
+      const kept = await readFile(new URL(file, logs), 'utf8');
+      assert.ok(Buffer.byteLength(kept, 'utf8') <= 220);
+      assert.ok(kept.endsWith('日志记录-29 内容校验 OK\n'));
+      assert.ok(!kept.includes('日志记录-00'));
+      assert.match(kept, /^日志记录-\d{2} /);
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

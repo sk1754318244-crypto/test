@@ -1,5 +1,6 @@
 import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { atomicWrite } from './atomic-file.ts';
 import { MARKETS, marketOutput, rankingsRoot } from './markets.ts';
 import { dateKey } from './ranking-model.ts';
 
@@ -7,8 +8,12 @@ export type PruneOptions = {
   today?: string;
   retainDays?: number;
   retainAnalysisHtmlDays?: number;
+  maxDailyLogBytes?: number;
+  keepDailyLogBytes?: number;
   dryRun?: boolean;
 };
+
+export type PruneLogsOptions = Pick<PruneOptions, 'retainDays' | 'today' | 'dryRun' | 'maxDailyLogBytes' | 'keepDailyLogBytes'>;
 
 export type PruneResult = {
   removedRunDirs: number;
@@ -146,16 +151,39 @@ export async function pruneMarketHistory(output: URL, options: PruneOptions = {}
   return result;
 }
 
-export async function pruneLogs(logsDir: URL, options: { retainDays?: number; today?: string; dryRun?: boolean } = {}) {
+async function trimLogTail(target: URL, maxBytes: number, keepBytes: number, dryRun: boolean): Promise<{ trimmed: boolean; freedBytes: number }> {
+  let info;
+  try {
+    info = await stat(target);
+  } catch {
+    return { trimmed: false, freedBytes: 0 };
+  }
+  if (!info.isFile() || info.size <= maxBytes) return { trimmed: false, freedBytes: 0 };
+  const raw = await readFile(target);
+  if (raw.length <= maxBytes) return { trimmed: false, freedBytes: 0 };
+  const targetKeep = Math.max(1, Math.min(maxBytes, keepBytes));
+  let start = Math.max(0, raw.length - targetKeep);
+  const newline = raw.indexOf(0x0a, start);
+  if (newline >= 0 && newline + 1 < raw.length) start = newline + 1;
+  else while (start < raw.length && (raw[start]! & 0xc0) === 0x80) start++;
+  const kept = raw.subarray(start);
+  const freedBytes = raw.length - kept.length;
+  if (!dryRun && freedBytes > 0) await atomicWrite(target, kept.toString('utf8'));
+  return { trimmed: freedBytes > 0, freedBytes };
+}
+
+export async function pruneLogs(logsDir: URL, options: PruneLogsOptions = {}) {
   const today = options.today || dateKey();
   const cutoffDay = shiftDay(today, -Math.max(3, options.retainDays ?? 14));
+  const maxDailyLogBytes = Math.max(1, options.maxDailyLogBytes ?? 2 * 1024 * 1024);
+  const keepDailyLogBytes = Math.max(1, options.keepDailyLogBytes ?? 512 * 1024);
   const dryRun = options.dryRun === true;
-  let removed = 0, freedBytes = 0;
+  let removed = 0, trimmed = 0, freedBytes = 0;
   let entries;
   try {
     entries = await readdir(logsDir, { withFileTypes: true });
   } catch {
-    return { removed, freedBytes };
+    return { removed, trimmed, freedBytes };
   }
   for (const entry of entries) {
     const match = entry.name.match(/^(?:auto|parallel|translations|completion-notice|local-followthrough|manual-auto)-?(\d{4})-?(\d{2})-?(\d{2})/);
@@ -166,11 +194,18 @@ export async function pruneLogs(logsDir: URL, options: { retainDays?: number; to
       removed++;
     }
   }
-  return { removed, freedBytes };
+  for (const name of ['daily.log', 'daily-error.log']) {
+    const trimmedRes = await trimLogTail(new URL(name, logsDir), maxDailyLogBytes, keepDailyLogBytes, dryRun);
+    if (trimmedRes.trimmed) {
+      trimmed++;
+      freedBytes += trimmedRes.freedBytes;
+    }
+  }
+  return { removed, trimmed, freedBytes };
 }
 
 export async function pruneAllRankings(options: PruneOptions = {}) {
-  const totals: PruneResult & { removedLogs: number } = { removedRunDirs: 0, removedDayDirs: 0, removedHtmlFiles: 0, removedLogs: 0, freedBytes: 0 };
+  const totals: PruneResult & { removedLogs: number; trimmedLogs: number } = { removedRunDirs: 0, removedDayDirs: 0, removedHtmlFiles: 0, removedLogs: 0, trimmedLogs: 0, freedBytes: 0 };
   for (const m of MARKETS) {
     const res = await pruneMarketHistory(marketOutput(m.code), options);
     totals.removedRunDirs += res.removedRunDirs;
@@ -180,6 +215,7 @@ export async function pruneAllRankings(options: PruneOptions = {}) {
   }
   const logRes = await pruneLogs(new URL('logs/', rankingsRoot), options);
   totals.removedLogs = logRes.removed;
+  totals.trimmedLogs = logRes.trimmed;
   totals.freedBytes += logRes.freedBytes;
   return totals;
 }
@@ -187,5 +223,5 @@ export async function pruneAllRankings(options: PruneOptions = {}) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dryRun = process.argv.includes('--dry-run');
   const res = await pruneAllRankings({ dryRun });
-  console.log(`${dryRun ? '[模拟] ' : ''}历史归档清理完成：删除失效/重复运行 ${res.removedRunDirs} 个、超期日期目录 ${res.removedDayDirs} 个、冗余历史 HTML ${res.removedHtmlFiles} 份、旧日志 ${res.removedLogs} 项，释放 ${(res.freedBytes / 1024 / 1024).toFixed(2)} MB。`);
+  console.log(`${dryRun ? '[模拟] ' : ''}历史归档清理完成：删除失效/重复运行 ${res.removedRunDirs} 个、超期日期目录 ${res.removedDayDirs} 个、冗余历史 HTML ${res.removedHtmlFiles} 份、旧日志 ${res.removedLogs} 项${res.trimmedLogs ? `（并截断超大常驻日志 ${res.trimmedLogs} 项）` : ''}，释放 ${(res.freedBytes / 1024 / 1024).toFixed(2)} MB。`);
 }

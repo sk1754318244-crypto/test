@@ -41,16 +41,29 @@ async function refreshPhase(phase: RefreshState["phase"], step: string, extra: P
   await writeRefreshState(output,refreshState);
   console.log(`[${refreshState.updated_at}] ${step}`);
 }
+const resumeToday = process.argv.includes("--resume-today");
 const resumeDetails = process.argv.includes("--resume-details");
 const deferAi = process.argv.includes("--defer-ai");
 const detailsOnly = process.argv.includes("--details-only") || resumeDetails;
 let savedSales = new Map<string, SoldObservation>();
 let resumeBoards: OfficialBoard[] = [];
+let reusedTodayBoard = detailsOnly || resumeCategories;
 let sourceGeneratedAt: string | undefined;
 let categoryError: string | undefined;
 let categoriesUpdatedAt: string | undefined;
 let resumingLatest=false;
 let preservedSummary: DailySummary | undefined;
+function isReusableBoard(candidate: unknown, expectedDays?: number): candidate is OfficialBoard {
+  if (!candidate || typeof candidate !== "object") return false;
+  const board = candidate as Partial<OfficialBoard>;
+  const days = board.period_days;
+  if (!Number.isInteger(days) || (expectedDays !== undefined && days !== expectedDays)) return false;
+  if (board.complete !== true || !Array.isArray(board.products)) return false;
+  if (!Number.isInteger(board.expected_count) || (board.expected_count ?? 0) <= 0 || board.products.length !== board.expected_count) return false;
+  if (!sellerOnly && board.qr_binding_version !== 2) return false;
+  if (typeof board.start_date !== "string" || typeof board.end_date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(board.start_date) || !/^\d{4}-\d{2}-\d{2}$/.test(board.end_date)) return false;
+  return (Date.parse(board.end_date + "T00:00:00Z") - Date.parse(board.start_date + "T00:00:00Z")) / 86400000 + 1 === days;
+}
 function reuseCategorySnapshot(report:RankingReport) {
   if(report.report_date!==day || !Number.isFinite(Date.parse(report.generated_at)))return false;
   // 旧版会把类目异常记在整个存档上，只复用通过独立校验的两份总榜。
@@ -67,20 +80,34 @@ if (resumeCategories) {
     resumingLatest=reuseCategorySnapshot(latest);
   } catch { /* 转查同日的运行存档 */ }
 }
-if (process.argv.includes("--resume-today") || detailsOnly || resumeCategories && !resumingLatest) {
+if (resumeToday || detailsOnly || resumeCategories && !resumingLatest) {
   try {
     const dayDir = new URL(`${day}/`, output);
     const runs = (await readdir(dayDir, { withFileTypes: true })).filter(d => d.isDirectory()).map(d => d.name).sort().reverse();
     const reusable: SoldObservation[] = [];
     for (const run of runs) {
+      let foreignReport = false;
       try {
         const report = JSON.parse(await readFile(new URL(`${run}/report.json`, dayDir), "utf8"));
         if (resumeCategories) { if(reuseCategorySnapshot(report))break; continue; }
         if (resumeDetails) reusable.push(...(report.observations || []));
-        if (report.report_date === day && report.market === market && report.source === rankSourceUrl) for (const board of report.boards as OfficialBoard[]) {
-          if (board.complete && !resumeBoards.some(b => b.period_days === board.period_days)) resumeBoards.push(board);
+        if (report.report_date === day && report.market === market && report.source === rankSourceUrl) {
+          for (const board of report.boards as OfficialBoard[]) {
+            if (isReusableBoard(board) && !resumeBoards.some(b => b.period_days === board.period_days)) resumeBoards.push(board);
+          }
+        } else {
+          foreignReport = true;
         }
       } catch { /* 未完成存档跳过 */ }
+      if (!resumeCategories && !resumeDetails && resumeToday && !foreignReport) {
+        for (const days of config.periods as number[]) {
+          if (resumeBoards.some(b => b.period_days === days)) continue;
+          try {
+            const candidate = JSON.parse(await readFile(new URL(`${run}/official-${days}d.json`, dayDir), "utf8"));
+            if (isReusableBoard(candidate, days)) resumeBoards.push(candidate);
+          } catch { /* 该运行尚未保存对应周期的总榜 */ }
+        }
+      }
       if (resumeDetails) {
         try { reusable.push(...JSON.parse(await readFile(new URL(`${run}/observations.json`, dayDir), "utf8"))); } catch { /* 没有检查点 */ }
       }
@@ -136,7 +163,7 @@ async function buildReport() {
   const cumulativeComplete = sellerOnly || officialComplete && observations.length > 0 && observations.every(o => o.status === "ok") && boards.every(b => b.products.every(p => p.product_id));
   const status = failure ? "failed_or_partial" : officialComplete && categoriesComplete && cumulativeComplete ? "complete" : "partial";
   const report = { schema_version: 1, market, report_date: day, generated_at: sourceGeneratedAt ?? new Date().toISOString(), source: rankSourceUrl,...(sellerOnly?{data_scope:"seller_center_only" as const}:{}),
-    status, category_error:categoryError, categories_updated_at:categoriesUpdatedAt, reused_today_boards: detailsOnly || resumeCategories, reused_today_observations: resumeDetails, coverage: { official_boards_complete: officialComplete, categories_complete: categoriesComplete, cumulative_sales_complete: sellerOnly?null:cumulativeComplete,cumulative_sales_applicable:!sellerOnly }, failure, warnings, definitions: {
+    status, category_error:categoryError, categories_updated_at:categoriesUpdatedAt, reused_today_boards: reusedTodayBoard, reused_today_observations: resumeDetails, coverage: { official_boards_complete: officialComplete, categories_complete: categoriesComplete, cumulative_sales_complete: sellerOnly?null:cumulativeComplete,cumulative_sales_applicable:!sellerOnly }, failure, warnings, definitions: {
       official_boards: "源站近7/30天热卖榜原始顺序，指标为源站GMV区间；不是销量Top200。",
       category_boards: "仅统计官方Top200样本的一级类目上榜数，GMV上下界为这些样本的区间合计；不是全站类目总GMV排名。",
       cumulative_board: sellerOnly?"此卖家中心榜单未提供累计销量，不采集商城详情。":"仅在本次7/30天官方榜候选中，按可读取的页面累计已售量排序；不是全站累计销量Top200。",
@@ -155,6 +182,22 @@ try {
       console.log(resumeCategories?"复用今天已收齐的近7/30天榜单，核对日期后续读类目。":"复用今天的官方榜和类别快照，仅补充累计销量。");
     }
     for (const days of detailsOnly || resumeCategories ? [] : config.periods) {
+      const priorBoard = resumeToday ? resumeBoards.find(b => b.period_days === days) : undefined;
+      if (priorBoard) {
+        try {
+          await refreshPhase("collecting",`校验并复用近 ${days} 天今日官方总榜`);
+          const dates = await source.range(days);
+          if (dates.start === priorBoard.start_date && dates.end === priorBoard.end_date) {
+            const reused = structuredClone(priorBoard);
+            if (sellerOnly) for(const p of reused.products) p.product_url=null;
+            boards.push(reused);
+            reusedTodayBoard = true;
+            await writeFile(new URL(`official-${days}d.json`, runDir), JSON.stringify(reused, null, 2), "utf8");
+            console.log(`近 ${days} 天复用今日已完整保存的总榜快照（${reused.products.length} 件，窗口 ${dates.start}..${dates.end}），跳过重复抓取。`);
+            continue;
+          }
+        } catch { /* 校验或窗口不一致则重新抓取该周期总榜 */ }
+      }
       await refreshPhase("collecting",`读取近 ${days} 天官方热卖榜`);
       const board = await source.board(days, config.limit, resumeBoards.find(b => b.period_days === days),!sellerOnly);
       if (sellerOnly) for(const p of board.products) p.product_url=null;

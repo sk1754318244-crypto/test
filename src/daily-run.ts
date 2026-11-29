@@ -47,7 +47,7 @@ async function main(){
     let code=await run('src/daily.ts',parameters,market);
     if(code===1){
      let error='';try{error=JSON.parse(await readFile(new URL('refresh-status.json',marketOutput(market)),'utf8')).error||'';}catch{}
-     if(shouldRetryCollection(code,error)){console.warn('['+market+'] 临时加载异常，等待 5 秒后重试一次。');await delay(5000);code=await run('src/daily.ts',parameters,market);}
+     if(shouldRetryCollection(code,error)){console.warn('['+market+'] 临时加载异常，等待 5 秒后重试一次（保留今日已完成分榜）。');await delay(5000);const retryParameters=parameters.includes('--resume-today')||args.includes('--resume-categories')?parameters:[...parameters,'--resume-today'];code=await run('src/daily.ts',retryParameters,market);}
     }
     let report;try{report=JSON.parse(await readFile(new URL('latest.json',marketOutput(market)),'utf8'));}catch{}
     let state;try{state=JSON.parse(await readFile(new URL('refresh-status.json',marketOutput(market)),'utf8'));}catch{}
