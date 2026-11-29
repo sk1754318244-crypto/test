@@ -8424,10 +8424,10 @@
   "dashboard": {
     "previous_date": "2026-11-23",
     "latest_attempt": {
-      "report_date": "2026-11-24",
-      "generated_at": "2026-11-24T06:55:49.697Z",
-      "failed": false,
-      "message": "采集已结束，详见覆盖情况"
+      "report_date": "2026-11-29",
+      "generated_at": "2026-11-29T04:30:14.471Z",
+      "failed": true,
+      "message": "检测到验证或访问限制，停止本批次。"
     },
     "timeline": [
       {
