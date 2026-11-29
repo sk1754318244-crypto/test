@@ -94,8 +94,8 @@ export async function resolveSunBrowserProfile(env:NodeJS.ProcessEnv=process.env
 }
 
 async function waitForAdsPower(query:()=>Promise<ActiveProfile[]>,wait:(ms:number)=>Promise<void>){
- const deadline=Date.now()+45000;
- for(let attempt=0;attempt<20&&Date.now()<deadline;attempt++){
+ const deadline=Date.now()+60000;
+ for(let attempt=0;attempt<40&&Date.now()<deadline;attempt++){
   await wait(1500);
   try{return await query();}
   catch(error){if(!(error instanceof AdsPowerConnectionError))throw error;}
@@ -103,13 +103,21 @@ async function waitForAdsPower(query:()=>Promise<ActiveProfile[]>,wait:(ms:numbe
  throw new Error('AdsPower 已尝试打开，但 Local API 尚未就绪。请在客户端确认登录以及自动化 → API 的连接状态。');
 }
 
-export async function connectSunBrowser(profile?:ActiveProfile){
+export async function connectSunBrowser(profile?:ActiveProfile,options?:{wait?:(ms:number)=>Promise<void>;connect?:typeof chromium.connectOverCDP}){
  profile??=await resolveSunBrowserProfile(process.env,fetch,{});
  const endpoint=localEndpoint(profile.ws.puppeteer,debugProtocols);
- const browser=await chromium.connectOverCDP(endpoint,{noDefaults:true,timeout:15000}).catch(()=>{
-  throw new Error('无法连接 SunBrowser，请在 AdsPower 确认目标环境的窗口已打开。');
- });
- return {browser,profile};
+ const wait=options?.wait||delay,connect=options?.connect||chromium.connectOverCDP.bind(chromium);
+ let lastError:unknown;
+ for(let attempt=1;attempt<=3;attempt++){
+  try{
+   const browser=await connect(endpoint,{noDefaults:true,timeout:15000});
+   return {browser,profile};
+  }catch(error){
+   lastError=error;
+   if(attempt<3)await wait(1500);
+  }
+ }
+ throw new Error('无法连接 SunBrowser，请在 AdsPower 确认目标环境的窗口已打开。'+(lastError instanceof Error?`（${lastError.message.split('\n')[0]}）`:''));
 }
 
 export async function openCollectorBrowser(currentOnly:boolean){

@@ -112,3 +112,24 @@ test('类目瞬时超时会重试并恢复，登录验证与页面关闭不重�
  assert.deepEqual([...matches.get('p1')!],['宠物用品']);
  assert.equal(source.delayMs,3000);
 });
+
+test('切换统计周期、每页条数及总榜页签经过 tableAction 响应门控，skipImages 跳过缩略图读取',async()=>{
+ const events=new EventEmitter(),actions:string[]=[];
+ const page=Object.assign(events,{
+  waitForResponse:async()=>({ok:()=>true,finished:async()=>{}}),
+  getByPlaceholder:()=>({evaluate:async()=>{},inputValue:async()=>'2026-11-01'}),
+  getByRole:(role:string)=>role==='combobox'?{filter:()=>({innerText:async()=>actions.length>=2?'50/页':'10/页',evaluate:async()=>{}})}:role==='option'?{waitFor:async()=>{},evaluate:async()=>{}}:{evaluate:async()=>{}},
+  waitForFunction:async()=>{},
+  locator:(sel:string)=>sel==='.rank-arco-pagination-total-text'?{innerText:async()=>'1 - 1 / 1'}:{count:async()=>0,getAttribute:async()=>''},
+ }) as unknown as Page;
+ const source=new OfficialRankSource(page);
+ source.dates=async()=>actions.length>=1?{start:'2026-10-02',end:'2026-10-31'}:{start:'2026-10-25',end:'2026-10-31'};
+ source.tableAction=async fn=>{actions.push(fn.name||'action');await fn();};
+ source.ready=async()=>[['1','Item\n价格范围: S$5','$100','10','2%','Shop','0','']];
+ source.rowImages=async()=>{throw new Error('skipImages 模式不应抓取行图片');};
+ await source.range(30);
+ await source.pageSize();
+ assert.equal(actions.length,2);
+ const res=await source.collect(1,false,undefined,undefined,{skipImages:true});
+ assert.equal(res.products.length,1);assert.equal(res.products[0]!.image_url,null);
+});

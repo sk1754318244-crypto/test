@@ -29,7 +29,11 @@ function watchTable(page:Page){
   page.on('requestfailed',request=>pending!.delete(request));
   return pending;
 }
-async function clickControl(control:Locator){await control.evaluate(node=>(node as HTMLElement).click(),undefined,{timeout:5000});}
+async function clickControl(control:Locator){
+ const target=control as Locator&{evaluate?:Function;click?:Function};
+ if(typeof target.evaluate==='function')await control.evaluate(node=>(node as HTMLElement).click(),undefined,{timeout:5000});
+ else await control.click({force:true,timeout:5000});
+}
 
 export function decodeProductQr(source: string): { id: string; url: string } | null {
   if (!source.startsWith("data:image/png;base64,") || source.length > 1_000_000) return null;
@@ -118,9 +122,9 @@ export async function openRankSource(market='SG') {
   try {
     const context = browser.contexts()[0];
     if (!context) throw new Error("SunBrowser 会话不可用。");
-    const {page,opened,matchingTabs}=await openCountryRankTab(context,market,!usesPinnedSunBrowser());
+    const {page,opened,matchingTabs}=await openCountryRankTab(context,market,true);
     // 隔夜标签可能被后台挂起或保留失效组件；每次任务重新加载源站页面。
-    console.log(`${info.name}：${opened?'已打开榜单标签':'采集前刷新固定榜单标签'}${matchingTabs>1?'（使用最后打开的同国标签）':''}。`);
+    console.log(`${info.name}：${opened?'已补开并加载榜单标签':'采集前刷新固定榜单标签'}${matchingTabs>1?'（使用最后打开的同国标签）':''}。`);
     watchTable(page);
     if(!opened){
       await page.addInitScript(isolateRankCategoryStorage,market);
@@ -147,7 +151,10 @@ async function inspectSharedRankTabs(markets:string[],profile:ActiveProfile,refr
    try{
     const {page,opened,matchingTabs}=await openCountryRankTab(context,market,true);
     const source=new OfficialRankSource(page,3000,market);
-    if(refresh&&!opened)await refreshRankPage(page,market);
+    if(refresh&&!opened){
+     await page.addInitScript(isolateRankCategoryStorage,market);
+     await refreshRankPage(page,market);
+    }
     if(refresh||opened){
       await page.getByRole('heading',{name:'TikTok 热卖商品榜',exact:true}).waitFor({timeout:20000});
       await page.getByText(marketInfo(market).english,{exact:true}).filter({visible:true}).first().waitFor({timeout:20000});
@@ -219,6 +226,7 @@ export class OfficialRankSource {
     await this.assertMarket();
     const started = Date.now();
     let previous = "", unchanged = 0;
+    const pollMs = this.delayMs > 0 && this.delayMs < 1000 ? 300 : 500;
     while (Date.now() - started < 30_000) {
       const body = await this.page.locator("body").innerText();
       const issue = pageIssue(body);
@@ -231,22 +239,29 @@ export class OfficialRankSource {
       if(!watchTable(this.page).size&&this.readyCache?.revision===revision&&this.readyCache.signature===signature){await this.assertMarket();return valid;}
       unchanged = signature === previous ? unchanged + 1 : 0;
       previous = signature;
-      if (!watchTable(this.page).size && Date.now() - started >= this.delayMs && unchanged >= 2 && (valid.length > 0 || /暂无搜索结果/.test(body) && Date.now() - started >= 6000)){this.readyCache={signature,revision};await this.assertMarket();return valid;}
-      await delay(500);
+      const emptyWait=this.delayMs>0&&this.delayMs<1000?Math.max(1500,this.delayMs):6000;
+      if (!watchTable(this.page).size && Date.now() - started >= this.delayMs && unchanged >= 2 && (valid.length > 0 || /暂无搜索结果/.test(body) && Date.now() - started >= emptyWait)){this.readyCache={signature,revision};await this.assertMarket();return valid;}
+      await delay(pollMs);
     }
     throw new Error("热卖榜没有在 30 秒内稳定加载，停止本次刷新。");
   }
 
   async range(days: number) {
     this.readyCache=null;
-    await clickControl(this.page.getByPlaceholder("开始日期", { exact: true }));
-    await clickControl(this.page.getByRole("button", { name: `近 ${days} 天`, exact: true }));
-    await this.page.waitForFunction(expected => {
-      const start = (document.querySelector('input[placeholder="开始日期"]') as HTMLInputElement | null)?.value;
-      const end = (document.querySelector('input[placeholder="结束日期"]') as HTMLInputElement | null)?.value;
-      return !!start && !!end && (Date.parse(end + "T00:00:00Z") - Date.parse(start + "T00:00:00Z")) / 86400000 + 1 === expected;
-    }, days, { timeout: 15000,polling:100 });
-    await this.ready();
+    const switchRange=async()=>{
+      await clickControl(this.page.getByPlaceholder("开始日期", { exact: true }));
+      await clickControl(this.page.getByRole("button", { name: `近 ${days} 天`, exact: true }));
+      await this.page.waitForFunction(expected => {
+        const start = (document.querySelector('input[placeholder="开始日期"]') as HTMLInputElement | null)?.value;
+        const end = (document.querySelector('input[placeholder="结束日期"]') as HTMLInputElement | null)?.value;
+        return !!start && !!end && (Date.parse(end + "T00:00:00Z") - Date.parse(start + "T00:00:00Z")) / 86400000 + 1 === expected;
+      }, days, { timeout: 15000,polling:100 });
+    };
+    let currentSpan:number|null=null;
+    try{const current=await this.dates();if(current.start&&current.end)currentSpan=(Date.parse(current.end+'T00:00:00Z')-Date.parse(current.start+'T00:00:00Z'))/86400000+1;}catch{}
+    if(currentSpan===days)await this.ready();
+    else if(typeof (this.page as Partial<Page>).waitForResponse==='function')await this.tableAction(switchRange);
+    else{await switchRange();await this.ready();}
     const dates = await this.dates();
     const span = (Date.parse(dates.end + "T00:00:00Z") - Date.parse(dates.start + "T00:00:00Z")) / 86400000 + 1;
     if (span !== days) throw new Error(`源站实际日期跨度为 ${span} 天，与 ${days} 天不符。`);
@@ -262,11 +277,14 @@ export class OfficialRankSource {
     if ((await box.innerText()).includes("50/页")) return;
     this.readyCache=null;
     try {
-      await clickControl(box);
-      const option = this.page.getByRole("option", { name: "50/页", exact: true });
-      await option.waitFor({ state: "visible", timeout: 5000 });
-      await clickControl(option);
-      await this.ready();
+      const select50=async()=>{
+        await clickControl(box);
+        const option = this.page.getByRole("option", { name: "50/页", exact: true });
+        await option.waitFor({ state: "visible", timeout: 5000 });
+        await clickControl(option);
+      };
+      if(typeof (this.page as Partial<Page>).waitForResponse==='function')await this.tableAction(select50);
+      else{await select50();await this.ready();}
       if (!(await box.innerText()).includes("50/页")) throw new Error("每页数量尚未生效。");
     } catch {
       // 每页数量只是性能优化，失败时恢复页面，继续按实际分页读取。
@@ -363,7 +381,7 @@ export class OfficialRankSource {
     const row = this.page.locator("tbody tr").filter({ has: this.page.locator("td:nth-child(8)") }).nth(index);
     const scan = row.locator("td:nth-child(2) .arco-icon-scan");
     if (!await scan.count()) return null;
-    await scan.click({ force: true, timeout: 5000 });
+    await clickControl(scan);
     const image = this.page.locator('img[alt="img-alt"]');
     await image.waitFor({ state: "visible", timeout: 5000 });
     // 图片可能先出现空值，等待实际二维码数据，不读取浏览器或账号凭据。
@@ -374,7 +392,7 @@ export class OfficialRankSource {
     await delay(350);
     const src = await image.getAttribute("src");
     this.lastQrSrc = src || "";
-    await this.page.getByRole("heading", { name: "TikTok 热卖商品榜", exact: true }).click({ force: true, timeout: 5000 });
+    await clickControl(this.page.getByRole("heading", { name: "TikTok 热卖商品榜", exact: true }));
     return src ? decodeProductQr(src) : null;
   }
 
@@ -386,7 +404,7 @@ export class OfficialRankSource {
     return urls.map(safeImageUrl);
   }
 
-  async collect(limit: number, withQr: boolean, onPage?: (pageNumber: number, count: number) => void, knownLinks = new Map<string, {id: string; url: string}>()) {
+  async collect(limit: number, withQr: boolean, onPage?: (pageNumber: number, count: number) => void, knownLinks = new Map<string, {id: string; url: string}>(), options?: { skipImages?: boolean }) {
     await this.firstPage();
     const products: RankedProduct[] = [];
     let expectedCount = 0;
@@ -394,7 +412,7 @@ export class OfficialRankSource {
     const seenPages = new Set<string>();
     for (let pageNumber = 1; pageNumber <= 100 && products.length < limit; pageNumber++) {
       const cells = await this.ready();
-      const images = await this.rowImages();
+      const images = options?.skipImages ? [] : await this.rowImages();
       if (!cells.length) break;
       const signature = JSON.stringify(cells);
       if (seenPages.has(signature)) throw new Error("分页内容重复，未发布不完整的排行榜。");
@@ -417,7 +435,7 @@ export class OfficialRankSource {
             qrAvailable = false;
             console.warn("二维码交互暂不可用，本窗口继续读取榜单字段；缺失商品标识留空。");
             await this.page.keyboard.press("Escape");
-            await this.page.getByRole("heading", { name: "TikTok 热卖商品榜", exact: true }).click({ force: true, timeout: 5000 });
+            await clickControl(this.page.getByRole("heading", { name: "TikTok 热卖商品榜", exact: true }));
           }
         }
         products.push(product);
@@ -434,8 +452,11 @@ export class OfficialRankSource {
   async board(days: number, limit: number, previous?: OfficialBoard, withQr=true): Promise<OfficialBoard> {
     await this.resetCategory();
     const totalTab=this.page.getByRole("tab", { name: "总榜", exact: true });
-    await clickControl(totalTab);
-    if (await totalTab.getAttribute("aria-selected")!=="true") throw new Error("未确认源站已选中总榜，停止采集。");
+    if(await totalTab.getAttribute("aria-selected")!=="true"){
+      if(typeof (this.page as Partial<Page>).waitForResponse==='function')await this.tableAction(()=>clickControl(totalTab));
+      else{await clickControl(totalTab);await this.ready();}
+      if (await totalTab.getAttribute("aria-selected")!=="true") throw new Error("未确认源站已选中总榜，停止采集。");
+    }
     const dates = await this.range(days);
     await this.pageSize();
     const known = new Map<string, { id: string; url: string }>();
@@ -453,7 +474,7 @@ export class OfficialRankSource {
 
   async classify(board: OfficialBoard, categories: { id: string; name: string }[], matches = new Map<string, Set<string>>(), progress?:{completed:Set<string>;save:()=>Promise<unknown>}) {
     const previousDelay=this.delayMs;
-    this.delayMs=Math.min(this.delayMs,1200);
+    this.delayMs=Math.min(this.delayMs,600);
     try {
       for (const category of categories) {
         if(progress?.completed.has(category.id))continue;
@@ -461,7 +482,7 @@ export class OfficialRankSource {
         for(let attempt=0;;attempt++){
           try{
             await this.category(category.id);
-            data = await this.collect(200, false);
+            data = await this.collect(200, false, undefined, undefined, { skipImages: true });
             if(data.expectedCount>0&&!data.complete)throw new Error(`近 ${board.period_days} 天类目 ${category.name} 分页未完成，保留已核对进度。`);
             break;
           }catch(error){

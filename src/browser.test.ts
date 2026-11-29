@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activeProfiles,chooseProfile,localEndpoint,pinnedSunBrowserEnvironment,resolveSunBrowserProfile} from './browser.ts';
+import {activeProfiles,chooseProfile,connectSunBrowser,localEndpoint,pinnedSunBrowserEnvironment,resolveSunBrowserProfile} from './browser.ts';
 
 const profiles=[{user_id:'a',ws:{puppeteer:'ws://127.0.0.1:50001/devtools/browser/a'}},{user_id:'b',ws:{puppeteer:'ws://127.0.0.1:50002/devtools/browser/b'}}];
 test('AdsPower 多环境需明确选择，缺失环境不能猜测',()=>{
@@ -74,4 +74,20 @@ test('自动启动复用已开的目标环境，认证失败、未指定 ID 和�
  await assert.rejects(resolveSunBrowserProfile({ADSPOWER_PROFILE_ID:'a'},async(url)=>String(url).includes('/start?')
   ?Response.json({code:0,data:{ws:{puppeteer:'ws://example.com/debug'}}})
   :Response.json({code:0,data:{list:[]}}),startup),/本机/);
+});
+
+test('SunBrowser CDP 刚启动未绑定端口时自动重试连接，连续失败才退出',async()=>{
+ let attempts=0,waits=0;
+ const mockBrowser={close:async()=>{}} as Awaited<ReturnType<typeof import('playwright').chromium.connectOverCDP>>;
+ const connected=await connectSunBrowser(profiles[0],{
+  wait:async()=>{waits++;},
+  connect:async()=>{attempts++;if(attempts<2)throw new Error('ECONNREFUSED');return mockBrowser;}
+ });
+ assert.equal(attempts,2);assert.equal(waits,1);assert.equal(connected.browser,mockBrowser);
+ let failingAttempts=0;
+ await assert.rejects(connectSunBrowser(profiles[0],{
+  wait:async()=>{},
+  connect:async()=>{failingAttempts++;throw new Error('connect ECONNREFUSED');}
+ }),/无法连接 SunBrowser/);
+ assert.equal(failingAttempts,3);
 });
