@@ -495,10 +495,11 @@ body.product-detail-open { overflow: hidden; }
 .list-filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: #FAF9FE; }
 .filter-control { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 550; min-width: 132px; }
 .filter-control select { padding: 7px 10px; font-size: 13px; border-radius: 9px; }
-.sort-header { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; padding: 0; font: inherit; font-weight: 700; color: inherit; border-radius: 4px; }
-.sort-header:hover, .sort-header.active { color: var(--accent); }
+.sort-header { display: inline-flex; align-items: center; gap: 5px; border: 1px solid transparent; background: transparent; padding: 4px 8px; margin: -4px -8px; font: inherit; font-weight: 700; color: inherit; border-radius: 8px; box-shadow: none; }
+.sort-header:hover { background: rgba(99, 91, 255, 0.08); color: var(--accent); border-color: transparent; box-shadow: none; }
+button.sort-header.active, button.sort-header.is-sorted { background: #EAE7FB; color: var(--accent); border-color: #D5D0FA; box-shadow: none; }
 .sort-arrow { font-size: 11px; opacity: .7; }
-.sort-header.active .sort-arrow { opacity: 1; }
+button.sort-header.active .sort-arrow, button.sort-header.is-sorted .sort-arrow { opacity: 1; }
 .action-col { width: 88px; text-align: center; white-space: nowrap; }
 .row-calc-btn { padding: 5px 10px; font-size: 12px; font-weight: 600; color: var(--accent); border-color: #CFCBF2; }
 .row-calc-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }

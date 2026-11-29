@@ -316,7 +316,7 @@ function drawTable() {
     const [key,defDir]=spec, active=sortBy===key;
     const ariaSort=active?(sortDir==='asc'?'ascending':'descending'):'none';
     const arrow=active?(sortDir==='asc'?'↑':'↓'):'↕';
-    return '<th scope="col" aria-sort="'+ariaSort+'"><button type="button" class="sort-header'+(active?' active':'')+'" data-sort-col="'+key+'" data-default-dir="'+defDir+'">'+esc(h)+'<span class="sort-arrow" aria-hidden="true">'+arrow+'</span></button></th>';
+    return '<th scope="col" aria-sort="'+ariaSort+'"><button type="button" class="sort-header'+(active?' is-sorted':'')+'" data-sort-col="'+key+'" data-default-dir="'+defDir+'">'+esc(h)+'<span class="sort-arrow" aria-hidden="true">'+arrow+'</span></button></th>';
   });
   if(view==='official')headCells.push('<th scope="col" class="action-col">试算</th>');
   $('table-head').innerHTML='<tr>'+headCells.join('')+'</tr>';
