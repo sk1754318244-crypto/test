@@ -24,15 +24,17 @@ const wrangler=join(root,'node_modules/wrangler/bin/wrangler.js');
 const command=args[0]==='status'?'status':args[0]==='check'?'check':'run';
 const publish=args.includes('--local-only')?false:config.publish===true;
 const rankingsOnly=args.includes('--rankings-only');
+const skipCategories=rankingsOnly||args.includes('--skip-categories');
 const selected=args.some(a=>a==='--market'||a.startsWith('--market='));
 const markets=selected?[marketFromArgs(args)]:MARKETS.filter(m=>(ranking.markets||['SG']).includes(m.code)).map(m=>m.code);
-const allowed=['--local-only','--publish-only','--no-enrichment','--rankings-only','--market'];
+const allowed=['--local-only','--publish-only','--no-enrichment','--rankings-only','--skip-categories','--market'];
 for(let i=command==='run'?0:1;i<args.length;i++){
   if(args[i]==='--market'){i++;continue;}
   if(!allowed.includes(args[i]!)&&!args[i]!.startsWith('--market='))throw new Error('不支持的选项：'+args[i]);
 }
 if(!markets.length)throw new Error('未配置采集国家。');
 if(rankingsOnly&&args.includes('--publish-only'))throw new Error('仅采总榜模式不能与仅发布模式一起使用。');
+if(args.includes('--skip-categories')&&args.includes('--publish-only'))throw new Error('跳过类目模式不能与仅发布模式一起使用。');
 if(!/^[a-z0-9-]+$/.test(config.projectName)||!/^[a-f0-9]{32}$/.test(config.accountId)||config.branch!=='main')throw new Error('自动发布目标配置无效，请核对 automation.config.json。');
 
 async function reports(){return await Promise.all(MARKETS.map(async m=>{try{return JSON.parse(await readFile(new URL('latest.json',marketOutput(m.code)),'utf8'));}catch{return {market:m.code};}}));}
@@ -150,9 +152,10 @@ if(command==='check'){
     await preflight(!args.includes('--publish-only'));
     let partial=false;
     if(!args.includes('--publish-only')){
-      await update({phase:'collecting',step:rankingsOnly?'正在采集近7天和30天总榜；类目和日报可后补。':'Playwright 正在自动采集；各国进度见 npm run auto:status 和日志。'});
+      await update({phase:'collecting',step:rankingsOnly?'正在采集近7天和30天总榜；类目和日报可后补。':skipCategories?'正在仅采集近7天和30天总榜并生成 AI 日报（跳过类目以降低风控）。':'Playwright 正在自动采集；各国进度见 npm run auto:status 和日志。'});
       const options=selected?['--market='+markets[0]]:[];if(args.includes('--no-enrichment'))options.push('--no-enrichment');
       if(rankingsOnly)options.push('--rankings-only');
+      else if(skipCategories)options.push('--skip-categories');
       const result=await run('src/daily-run.ts',options);
       const fresh=freshSnapshots(await reports(),markets,started),decision=publicationDecision(result.code,fresh,markets,publish);partial=decision.partial;
       await update({collection_exit_code:result.code,fresh_markets:fresh,step:decision.reason+(publish?' 正在准备网站发布，尚未完成上传。':' 仅保存本机数据。')});
@@ -184,7 +187,7 @@ if(command==='check'){
       }finally{await publicationLock.close();}
     }
     const completion=automationCompletion(publish,partial,state.reference_only===true,'https://'+config.projectName+'.pages.dev/');
-    await update({phase:partial?'partial':'complete',step:completion+(rankingsOnly&&!state.reference_only?' 近7天和30天总榜已保存，类目与日报待补。':''),completed_at:new Date().toISOString()});
+    await update({phase:partial?'partial':'complete',step:completion+(rankingsOnly&&!state.reference_only?' 近7天和30天总榜已保存，类目与日报待补。':skipCategories&&!rankingsOnly&&!state.reference_only?'（已跳过类目核对，总榜与 AI 日报已处理）。':''),completed_at:new Date().toISOString()});
     process.exitCode=partial?2:0;
   }catch(error){await update({phase:'failed',step:`任务中断。最后进度：${state.step}`,error:(error as Error).message,completed_at:new Date().toISOString()});console.error((error as Error).message);process.exitCode=1;}
   finally{

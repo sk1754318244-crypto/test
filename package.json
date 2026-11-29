@@ -18,6 +18,8 @@
     "daily": "node --env-file-if-exists=.env.local src/daily-run.ts",
     "daily:check": "node --env-file-if-exists=.env.local src/parallel-check.ts",
     "auto": "node --env-file-if-exists=.env.local src/automation.ts",
+    "auto:rankings": "node --env-file-if-exists=.env.local src/automation.ts --rankings-only",
+    "auto:fast": "node --env-file-if-exists=.env.local src/automation.ts --skip-categories",
     "auto:check": "node --env-file-if-exists=.env.local src/automation.ts check",
     "auto:status": "node src/automation.ts status",
     "sync:local": "node src/refresh-report.ts",

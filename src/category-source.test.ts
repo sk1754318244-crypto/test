@@ -102,12 +102,13 @@ test('类目瞬时超时会重试并恢复，登录验证与页面关闭不重�
  }) as unknown as Page;
  const source=new OfficialRankSource(page,3000,'SG');
  source.categoryRetryDelayMs=0;
- let attempts=0;
+ let attempts=0,delayInClassify=-1;
  source.category=async id=>{if(id&&attempts++===0)throw new Error('page.waitForResponse: Timeout 35000ms exceeded');source.categoryId=id;};
- source.collect=async()=>({products:[{key:'p1',rank:1,name:'Toy',shop:'Shop',price_range:'S$5',rating:'5',gmv_text:'$100',gmv_low:100,gmv_high:100,clicks_text:'10',ctr_text:'1%',source_rank_text:'1',product_id:null,product_url:null,category:null,image_url:null}],expectedCount:1,complete:true});
+ source.collect=async()=>{delayInClassify=source.delayMs;return {products:[{key:'p1',rank:1,name:'Toy',shop:'Shop',price_range:'S$5',rating:'5',gmv_text:'$100',gmv_low:100,gmv_high:100,clicks_text:'10',ctr_text:'1%',source_rank_text:'1',product_id:null,product_url:null,category:null,image_url:null}],expectedCount:1,complete:true};};
  const board={period_days:7,start_date:'2026-11-01',end_date:'2026-11-07',source_timezone:'UTC' as const,metric:'official_hot_products_order_with_gmv_ranges' as const,products:[{key:'p1',rank:1,name:'Toy',shop:'Shop',price_range:'S$5',rating:'5',gmv_text:'$100',gmv_low:100,gmv_high:100,clicks_text:'10',ctr_text:'1%',source_rank_text:'1',product_id:null,product_url:null,category:null,image_url:null}],expected_count:1,complete:true,qr_binding_version:2 as const};
  const matches=await source.classify(board,[{id:'c1',name:'宠物用品'}]);
  assert.equal(attempts,2);
+ assert.equal(delayInClassify,1500);
  assert.equal(board.products[0]!.category,'宠物用品');
  assert.deepEqual([...matches.get('p1')!],['宠物用品']);
  assert.equal(source.delayMs,3000);

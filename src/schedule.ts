@@ -46,7 +46,13 @@ if (action === "status") {
   const logs = join(root, "output/rankings/logs");
   await mkdir(logs, { recursive: true });
   await mkdir(dirname(path), { recursive: true });
-  const args = [process.execPath, `--env-file-if-exists=${join(root, ".env.local")}`, join(root, "src/automation.ts")];
+  const extraFlags: string[] = [];
+  if (process.argv.includes("--rankings-only") && process.argv.includes("--skip-categories")) {
+    throw new Error("--rankings-only 与 --skip-categories 不能同时指定。");
+  }
+  if (process.argv.includes("--rankings-only")) extraFlags.push("--rankings-only");
+  else if (process.argv.includes("--skip-categories")) extraFlags.push("--skip-categories");
+  const args = [process.execPath, `--env-file-if-exists=${join(root, ".env.local")}`, join(root, "src/automation.ts"), ...extraFlags];
   const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>

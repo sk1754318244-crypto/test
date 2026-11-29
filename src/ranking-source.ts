@@ -202,6 +202,7 @@ export class OfficialRankSource {
   categoryId: string | null = null;
   lastQrSrc = "";
   market:string|undefined;
+  inClassify = false;
   readyCache:{signature:string;revision:number}|null=null;
   constructor(page: Page, delayMs = 3000,market?:string) { this.page = page; this.delayMs = Math.max(delayMs, 1200);this.market=market;watchTable(page); }
   async assertMarket(){
@@ -239,7 +240,7 @@ export class OfficialRankSource {
       if(!watchTable(this.page).size&&this.readyCache?.revision===revision&&this.readyCache.signature===signature){await this.assertMarket();return valid;}
       unchanged = signature === previous ? unchanged + 1 : 0;
       previous = signature;
-      const emptyWait=this.delayMs>0&&this.delayMs<1000?Math.max(1500,this.delayMs):6000;
+      const emptyWait=this.inClassify?1800:this.delayMs>0&&this.delayMs<1000?Math.max(1500,this.delayMs):6000;
       if (!watchTable(this.page).size && Date.now() - started >= this.delayMs && unchanged >= 2 && (valid.length > 0 || /暂无搜索结果/.test(body) && Date.now() - started >= emptyWait)){this.readyCache={signature,revision};await this.assertMarket();return valid;}
       await delay(pollMs);
     }
@@ -474,7 +475,8 @@ export class OfficialRankSource {
 
   async classify(board: OfficialBoard, categories: { id: string; name: string }[], matches = new Map<string, Set<string>>(), progress?:{completed:Set<string>;save:()=>Promise<unknown>}) {
     const previousDelay=this.delayMs;
-    this.delayMs=Math.min(this.delayMs,600);
+    this.inClassify=true;
+    this.delayMs=Math.min(this.delayMs,1500);
     try {
       for (const category of categories) {
         if(progress?.completed.has(category.id))continue;
@@ -511,6 +513,7 @@ export class OfficialRankSource {
       return matches;
     } finally {
       this.delayMs=previousDelay;
+      this.inClassify=false;
     }
   }
 }

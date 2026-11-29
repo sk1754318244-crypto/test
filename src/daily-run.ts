@@ -41,8 +41,10 @@ async function main(){
   const nextArgs=args.filter((a,i)=>a!=='--market'&&!a.startsWith('--market=')&&args[i-1]!=='--market'&&!['--no-enrichment','--defer-ai','--rankings-only'].includes(a));
   if(rankingsOnly)nextArgs.push('--skip-categories');
   let statusWrites=Promise.resolve();
+  let startedMarkets=0;
   const states=await dailyPipeline(markets,{
    collect:async market=>{
+    if(concurrency===1&&startedMarkets++>0){console.log('['+market+'] 串行错峰等待 5 秒后再切换下一国家采集，降低风控概率。');await delay(5000);}
     const began=new Date().toISOString(),parameters=[...nextArgs,'--defer-ai','--market='+market];
     let code=await run('src/daily.ts',parameters,market);
     if(code===1){
