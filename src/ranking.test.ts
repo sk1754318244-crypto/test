@@ -7,8 +7,9 @@ import { isExpectedSingaporeProduct } from "./product-page.ts";
 
 test("源站未切换到请求的30天窗口时拒绝当作30天榜单", async () => {
   const page = {
-    getByPlaceholder: () => ({ click: async () => {} }),
-    getByRole: () => ({ press: async () => {} }),
+    on: () => {},
+    getByPlaceholder: () => ({ evaluate: async () => {} }),
+    getByRole: () => ({ evaluate: async () => {} }),
     waitForFunction: async () => {},
   } as unknown as Page;
   const source = new OfficialRankSource(page);
@@ -23,14 +24,16 @@ test("二维码交互失败后仍按源站实际分页收齐榜单，不对剩�
     String((page ? 2 : 0) + i + 1), `Product ${page}-${i}\n价格范围: S$5 ~ S$9`, "$100 ~ $200", "200", "3%", "Shop", "0", "",
   ]));
   const page = {
+    on: () => {},
     locator: (selector: string) => selector === ".rank-arco-pagination-total-text"
       ? { innerText: async () => pageIndex ? "3 - 5 / 5" : "1 - 2 / 5" }
-      : { getAttribute: async () => "", click: async () => { pageIndex++; } },
+      : { getAttribute: async () => "", evaluate: async () => { pageIndex++; } },
     keyboard: { press: async () => {} },
     getByRole: () => ({ click: async () => {} }),
   } as unknown as Page;
   const source = new OfficialRankSource(page);
   source.firstPage = async () => {};
+  source.tableAction = async action => { await action(); await source.ready(); };
   source.ready = async () => rows[pageIndex]!;
   source.rowImages = async () => rows[pageIndex]!.map(()=>null);
   source.qr = async () => { qrAttempts++; throw new Error("二维码点击超时"); };

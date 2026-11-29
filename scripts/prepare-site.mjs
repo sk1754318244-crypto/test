@@ -10,6 +10,8 @@ for(const market of MARKETS){
  reports.push(report);
 }
 const reference = JSON.parse(await readFile(new URL("output/rankings/pricing-reference.json", root), "utf8"));
+let marketReference;
+try{marketReference=JSON.parse(await readFile(new URL('output/rankings/market-gmv-reference.json',root),'utf8'));}catch{marketReference=JSON.parse(await readFile(new URL('data/market-gmv-reference.json',root),'utf8'));}
 const output = new URL("site/", root);
 await mkdir(output, { recursive: true });
 for(const report of reports){
@@ -20,4 +22,5 @@ for(const report of reports){
  await rename(new URL('report.tmp',dir),file);
 }
 await writeFile(new URL("pricing-reference.json", output), JSON.stringify(reference, null, 2) + "\n");
-console.log(`五国发布快照已准备好：${reports.map(r=>r.market+' '+r.report_date).join('；')}。运行 npm run build 预览，提交 site/ 后 Cloudflare 会重新部署。`);
+await writeFile(new URL('market-gmv-reference.json',output),JSON.stringify(marketReference,null,2)+'\n');
+console.log(`五国发布快照已准备好：${reports.map(r=>r.market+' '+r.report_date).join('；')}。自动任务会继续构建并通过 Wrangler 上传；单独执行本命令仅准备本机快照。`);

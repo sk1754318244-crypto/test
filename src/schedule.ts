@@ -45,5 +45,5 @@ if (action === "status") {
   try { execFileSync("launchctl", ["bootout", target], { stdio: "ignore" }); } catch { /* 首次安装 */ }
   execFileSync("launchctl", ["bootstrap", `gui/${process.getuid()}`, path], { stdio: "inherit" });
   execFileSync("launchctl", ["print", target], { stdio: "ignore" });
-  console.log(`已启用每天北京时间 ${String(config.dailyHour).padStart(2,"0")}:${String(config.dailyMinute).padStart(2,"0")} 自动更新汇率、五国榜单、本机 AI 总结，并按 automation.config.json 发布线上网页。\n${path}\n需要 Mac 开机、用户已登录，AdsPower/SunBrowser、Ollama 和现有 Cloudflare 授权可用；日志：${logs}`);
+  console.log(`已启用每天北京时间 ${String(config.dailyHour).padStart(2,"0")}:${String(config.dailyMinute).padStart(2,"0")} 自动更新汇率、核对官方头程与每日税费、五国榜单、本机 AI 总结，并按 automation.config.json 发布线上网页。\n${path}\n需要 Mac 开机、用户已登录，AdsPower/SunBrowser、Ollama 和现有 Cloudflare 授权可用；日志：${logs}`);
 } else throw new Error("使用 install、status 或 remove。");

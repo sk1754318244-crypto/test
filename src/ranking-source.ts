@@ -1,8 +1,9 @@
 import { setTimeout as delay } from "node:timers/promises";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
-import type { Page } from "playwright";
-import { connectSunBrowser } from "./browser.ts";
+import type { BrowserContext,Page,Locator } from "playwright";
+import { connectSunBrowser, resolveSunBrowserProfile, usesPinnedSunBrowser, type ActiveProfile } from "./browser.ts";
+import { acquireReportLocks } from "./report-lock.ts";
 import { pageIssue } from "./page-state.ts";
 import { parseRankRow } from "./ranking-model.ts";
 import { safeImageUrl } from "./product-details.ts";
@@ -13,6 +14,22 @@ export const rankSourceUrl = "https://seller.tiktokshopglobalselling.com/compass
 // SunBrowser 控件可能持续轻微抖动；点击限定在明确定位的源站控件上，
 // 避免稳定性等待，操作后仍校验市场、日期、复选状态、分页序号与总数。
 const menuSelector = '[id^="rank-arco-cascader-popup-"]';
+
+// 在控件所属页面派发点击，不争抢同一浏览器窗口的鼠标/键盘焦点。
+// 点击后仍由各操作校验选中值、日期、类别及分页结果。
+const tablePath='/api/v1/pop/product_growth/top_selling/product/overall';
+function isTableUrl(url:string){try{return new URL(url).pathname===tablePath;}catch{return false;}}
+const tableLoads=new WeakMap<Page,Set<unknown>>();
+const tableRevisions=new WeakMap<Page,number>();
+function watchTable(page:Page){
+  let pending=tableLoads.get(page);if(pending)return pending;
+  pending=new Set();tableLoads.set(page,pending);
+  page.on('request',request=>{if(isTableUrl(request.url())){pending!.add(request);tableRevisions.set(page,(tableRevisions.get(page)||0)+1);}});
+  page.on('requestfinished',request=>pending!.delete(request));
+  page.on('requestfailed',request=>pending!.delete(request));
+  return pending;
+}
+async function clickControl(control:Locator){await control.evaluate(node=>(node as HTMLElement).click(),undefined,{timeout:5000});}
 
 export function decodeProductQr(source: string): { id: string; url: string } | null {
   if (!source.startsWith("data:image/png;base64,") || source.length > 1_000_000) return null;
@@ -45,57 +62,157 @@ export function productLinkFromQr(data: string): { id: string; url: string } | n
   return id ? { id, url: `https://www.tiktok.com/view/product/${id}` } : null;
 }
 
+// 源站缓存键缺少市场后缀（undefined），会让五国标签共享类目选择。
+// 只隔离这个 UI 偏好键；保留登录、鉴权和其余站点存储的原始行为。
+export function isolateRankCategoryStorage(market:string){
+  if(!['SG','MY','VN','TH','PH'].includes(market)||new URL(location.href).searchParams.get('shop_region')!==market)return;
+  const marker='__yuanqingCategoryStorage';
+  if(Object.hasOwn(window,marker))return;
+  Object.defineProperty(window,marker,{value:true});
+  const original='pop_product_rank_cascader_value_undefined',isolated='pop_product_rank_cascader_value_yuanqing_'+market;
+  const storage=window.localStorage,proto=Storage.prototype;
+  for(const method of ['getItem','setItem','removeItem'] as const){
+    const native=proto[method];
+    Object.defineProperty(proto,method,{configurable:true,writable:true,value:function(this:Storage,key:string,...args:string[]){
+      return Reflect.apply(native,this,[this===storage&&String(key)===original?isolated:key,...args]);
+    }});
+  }
+}
+
+function isRankTab(tab:Pick<Page,'url'>,market:string){
+  const expected=new URL(marketSource(market));
+  try{
+    const actual=new URL(tab.url());
+    return actual.origin===expected.origin&&actual.pathname===expected.pathname&&actual.searchParams.get('shop_region')===market;
+  }catch{return false;}
+}
+
+export async function refreshRankPage(page:Pick<Page,'url'|'reload'>,market:string){
+  if(!isRankTab(page,market))throw new Error('当前标签不是对应国家的官方榜单，停止刷新。');
+  await page.reload({waitUntil:'domcontentloaded',timeout:45000});
+}
+
+export async function openCountryRankTab(context:Pick<BrowserContext,'pages'|'newPage'>,market:string,openMissing:boolean){
+  const info=marketInfo(market);
+  const matches=context.pages().filter(page=>isRankTab(page,market));
+  const existing=matches.at(-1);
+  if(existing)return {page:existing,matchingTabs:matches.length,opened:false};
+  if(!openMissing)throw new Error(`未找到${info.name}的官方榜单标签，请检查启动时的页面状态。`);
+
+  const page=await context.newPage();
+  try{
+    await page.addInitScript(isolateRankCategoryStorage,market);
+    const response=await page.goto(marketSource(market),{waitUntil:'domcontentloaded',timeout:45000});
+    if(!isRankTab(page,market))throw new Error(`${info.name}榜单已跳转，请在 SunBrowser 检查卖家中心登录状态。`);
+    if(response&&!response.ok())throw new Error(`${info.name}榜单返回 HTTP ${response.status()}，请检查源站访问状态。`);
+    return {page,matchingTabs:1,opened:true};
+  }catch(error){
+    if(!page.isClosed()&&['about:blank','chrome-error://chromewebdata/'].includes(page.url()))await page.close().catch(()=>{});
+    throw error;
+  }
+}
+
 export async function openRankSource(market='SG') {
-  const info=marketInfo(market),targetUrl=marketSource(market);
+  const info=marketInfo(market);
   const { browser } = await connectSunBrowser();
-  const openedPages:Page[]=[];
   try {
     const context = browser.contexts()[0];
     if (!context) throw new Error("SunBrowser 会话不可用。");
-    const matches = context.pages().filter(p => p.url().startsWith("https://seller.tiktokshopglobalselling.com/compass/product-analysis/top-selling-products"));
-    const exact=matches.filter(p=>new URL(p.url()).searchParams.get('shop_region')===market);
-    const owned = matches.length === 0;
-    let page = exact.at(-1) ?? matches[0] ?? await context.newPage();
-    if(owned)openedPages.push(page);
+    const {page,opened,matchingTabs}=await openCountryRankTab(context,market,!usesPinnedSunBrowser());
     // 隔夜标签可能被后台挂起或保留失效组件；每次任务重新加载源站页面。
-    await page.bringToFront();
-    await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 45_000 });
-    await page.getByRole("heading", { name: "TikTok 热卖商品榜", exact: true }).waitFor({ timeout: 20_000 }).catch(() => { throw new Error("请在 SunBrowser 登录卖家中心并打开中文界面的 TikTok 热卖商品榜。"); });
+    console.log(`${info.name}：${opened?'已打开榜单标签':'采集前刷新固定榜单标签'}${matchingTabs>1?'（使用最后打开的同国标签）':''}。`);
+    watchTable(page);
+    if(!opened){
+      await page.addInitScript(isolateRankCategoryStorage,market);
+      await refreshRankPage(page,market);
+    }
+    await page.getByRole("heading", { name: "TikTok 热卖商品榜", exact: true }).waitFor({ timeout: 60_000 }).catch(() => { throw new Error("卖家中心榜单标题加载超时，请检查源站页面或登录状态后重试。"); });
     // 页标题会早于店铺市场异步出现，不能用一次即时 isVisible 判定地区失败。
     const selected=()=>page.getByText(info.english,{exact:true}).filter({visible:true}).first();
-    let marketReady=await selected().waitFor({state:'visible',timeout:20000}).then(()=>true,()=>false);
-    if(!marketReady){
-      // shop_region 参数不能替代源站的店铺切换；使用已开通市场菜单，并接住源站打开的新标签。
-      await page.getByRole('button').filter({hasText:/\b(Singapore|Malaysia|Vietnam|Thailand|Philippines)\b/}).first().click({timeout:5000});
-      const popup=context.waitForEvent('page',{timeout:10000}).catch(()=>null);
-      await page.getByText(info.english,{exact:true}).filter({visible:true}).last().click({timeout:5000});
-      const next=await popup;
-      if(next){page=next;openedPages.push(next);await page.waitForLoadState('domcontentloaded',{timeout:30000});}
-      await page.keyboard.press('Escape');
-      marketReady=await selected().waitFor({state:'visible',timeout:20000}).then(()=>true,()=>false);
-    }
+    const marketReady=await selected().waitFor({state:'visible',timeout:20000}).then(()=>true,()=>false);
     if (new URL(page.url()).searchParams.get("shop_region") !== market || !marketReady) {
       throw new Error(`未确认卖家中心当前所选市场为${info.name}，停止采集。`);
     }
-    await page.keyboard.press("Escape");
     await page.locator('[role="combobox"][data-tid="m4b_cascader"]:visible').waitFor({state:"visible",timeout:20_000}).catch(()=>{throw new Error("榜单筛选区未正常显示，请在 SunBrowser 检查页面或登录状态后重试。");});
-    return { page, context, close: async () => {
-      try { for(const opened of openedPages)if(!opened.isClosed())await opened.close(); } finally { await browser.close(); }
-    } };
-  } catch (e) { for(const opened of openedPages)await opened.close().catch(()=>{});await browser.close(); throw e; }
+    return { page, context, close: () => browser.close() };
+  } catch (e) { await browser.close(); throw e; }
+}
+
+async function inspectSharedRankTabs(markets:string[],profile:ActiveProfile,refresh:boolean){
+ const {browser}=await connectSunBrowser(profile);
+ try{
+  const context=browser.contexts()[0];
+  if(!context)throw new Error('SunBrowser 会话不可用。');
+  const results=await Promise.all(markets.map(async market=>{
+   try{
+    const {page,opened,matchingTabs}=await openCountryRankTab(context,market,true);
+    const source=new OfficialRankSource(page,3000,market);
+    if(refresh&&!opened)await refreshRankPage(page,market);
+    if(refresh||opened){
+      await page.getByRole('heading',{name:'TikTok 热卖商品榜',exact:true}).waitFor({timeout:20000});
+      await page.getByText(marketInfo(market).english,{exact:true}).filter({visible:true}).first().waitFor({timeout:20000});
+    }
+    if(refresh)await source.ready();
+    else await source.assertMarket();
+    return {market,ready:true,refreshed:refresh,opened,matchingTabs};
+   }catch(error){return {market,ready:false,error:(error as Error).message.split('\n')[0]};}
+  }));
+  // 等五页都完成刷新后再复核，捕获共用登录状态导致的跨标签国家变化。
+  for(const result of results.filter(r=>r.ready)){
+   try{
+    const {page}=await openCountryRankTab(context,result.market,false);
+    await new OfficialRankSource(page,3000,result.market).assertMarket();
+   }catch(error){result.ready=false;Object.assign(result,{error:(error as Error).message});}
+  }
+  return results;
+ }finally{await browser.close();}
+}
+
+export async function prepareRankTabs(markets:string[],refresh=false){
+ const lock=await acquireReportLocks(markets);
+ try{
+  const profile=await resolveSunBrowserProfile(process.env,fetch,{});
+  const tabs=await inspectSharedRankTabs(markets,profile,refresh);
+  for(const tab of tabs){
+   const status=!tab.ready?'待处理：'+tab.error:
+    tab.opened?'已自动打开并确认国家':
+    tab.refreshed?'刷新后国家、榜单加载均已确认':'已复用并确认国家';
+   console.log(tab.market+' 榜单标签：'+status);
+  }
+  return {profile,tabs};
+ }finally{await lock.close();}
+}
+
+export function isTransientCategoryError(message: string) {
+  if (/Target page, context or browser has been closed|登录|验证|限制|429|captcha|verify|国家发生变化|页面国家|不可用/i.test(message)) return false;
+  return /Timeout \d+ms exceeded|热卖榜没有在.*内稳定加载|源站筛选请求失败|ERR_CONNECTION|ECONNRESET|ETIMEDOUT|分页未完成/i.test(message);
 }
 
 export class OfficialRankSource {
   page: Page;
   delayMs: number;
+  categoryRetryDelayMs = 2000;
   categoryId: string | null = null;
   lastQrSrc = "";
   market:string|undefined;
-  constructor(page: Page, delayMs = 3000,market?:string) { this.page = page; this.delayMs = Math.max(delayMs, 3000);this.market=market; }
+  readyCache:{signature:string;revision:number}|null=null;
+  constructor(page: Page, delayMs = 3000,market?:string) { this.page = page; this.delayMs = Math.max(delayMs, 1200);this.market=market;watchTable(page); }
   async assertMarket(){
     if(!this.market)return;
     const info=marketInfo(this.market);
-    if(new URL(this.page.url()).searchParams.get('shop_region')!==info.code || !await this.page.getByText(info.english,{exact:true}).filter({visible:true}).first().isVisible())throw new Error(`页面国家发生变化，停止${info.name}采集，避免混入其他国家数据。`);
+    if(!isRankTab(this.page,info.code)||!await this.page.getByText(info.english,{exact:true}).filter({visible:true}).first().isVisible())throw new Error(`页面国家发生变化，停止${info.name}采集，避免混入其他国家数据。`);
+  }
+
+  async tableAction(action:()=>Promise<unknown>, timeoutMs = 35000){
+    // 先监听再操作；不能以旧表格暂时稳定代替筛选请求完成。
+    const response=this.page.waitForResponse(r=>isTableUrl(r.url()),{timeout:timeoutMs});
+    // 即使控件操作先失败，也收束监听 promise，避免未处理的超时。
+    response.catch(()=>{});
+    await action();
+    const result=await response;
+    if(!result.ok())throw new Error('源站筛选请求失败，停止读取旧表格。');
+    await result.finished();
+    await this.ready();
   }
 
   async ready() {
@@ -109,23 +226,26 @@ export class OfficialRankSource {
       const rows = await this.page.locator("tbody tr").evaluateAll(trs => trs.map(tr => Array.from(tr.querySelectorAll("td")).map(td => (td as HTMLElement).innerText)));
       const valid = rows.filter(cells => cells.length === 8);
       const signature = JSON.stringify(valid);
+      const revision=tableRevisions.get(this.page)||0;
+      // 同一响应已经过稳定校验时，collect 不重复等待；新请求或行内容变化立即失效。
+      if(!watchTable(this.page).size&&this.readyCache?.revision===revision&&this.readyCache.signature===signature){await this.assertMarket();return valid;}
       unchanged = signature === previous ? unchanged + 1 : 0;
       previous = signature;
-      if (Date.now() - started >= this.delayMs && unchanged >= 2 && (valid.length > 0 || /暂无搜索结果/.test(body) && Date.now() - started >= 6000)){await this.assertMarket();return valid;}
+      if (!watchTable(this.page).size && Date.now() - started >= this.delayMs && unchanged >= 2 && (valid.length > 0 || /暂无搜索结果/.test(body) && Date.now() - started >= 6000)){this.readyCache={signature,revision};await this.assertMarket();return valid;}
       await delay(500);
     }
     throw new Error("热卖榜没有在 30 秒内稳定加载，停止本次刷新。");
   }
 
   async range(days: number) {
-    await this.page.getByPlaceholder("开始日期", { exact: true }).click({ force: true, timeout: 5000 });
-    // 使用原生按钮的键盘激活，避免弹层移动时鼠标坐标落在旧位置。
-    await this.page.getByRole("button", { name: `近 ${days} 天`, exact: true }).press("Enter", { timeout: 5000 });
+    this.readyCache=null;
+    await clickControl(this.page.getByPlaceholder("开始日期", { exact: true }));
+    await clickControl(this.page.getByRole("button", { name: `近 ${days} 天`, exact: true }));
     await this.page.waitForFunction(expected => {
       const start = (document.querySelector('input[placeholder="开始日期"]') as HTMLInputElement | null)?.value;
       const end = (document.querySelector('input[placeholder="结束日期"]') as HTMLInputElement | null)?.value;
       return !!start && !!end && (Date.parse(end + "T00:00:00Z") - Date.parse(start + "T00:00:00Z")) / 86400000 + 1 === expected;
-    }, days, { timeout: 15000 });
+    }, days, { timeout: 15000,polling:100 });
     await this.ready();
     const dates = await this.dates();
     const span = (Date.parse(dates.end + "T00:00:00Z") - Date.parse(dates.start + "T00:00:00Z")) / 86400000 + 1;
@@ -140,21 +260,17 @@ export class OfficialRankSource {
   async pageSize() {
     const box = this.page.getByRole("combobox").filter({ hasText: /\d+\/页/ });
     if ((await box.innerText()).includes("50/页")) return;
+    this.readyCache=null;
     try {
-      await box.click({ force: true, timeout: 5000 });
+      await clickControl(box);
       const option = this.page.getByRole("option", { name: "50/页", exact: true });
       await option.waitFor({ state: "visible", timeout: 5000 });
-      const labels = (await this.page.getByRole("option").allTextContents()).map(label=>label.trim());
-      const current = labels.indexOf((await box.innerText()).trim()), target = labels.indexOf("50/页");
-      if (current < 0 || target < current) throw new Error("未能确认分页选项顺序。");
-      for (let index=current; index<target; index++) await box.press("ArrowDown", { timeout: 5000 });
-      await box.press("Enter", { timeout: 5000 });
+      await clickControl(option);
       await this.ready();
       if (!(await box.innerText()).includes("50/页")) throw new Error("每页数量尚未生效。");
     } catch {
       // 每页数量只是性能优化，失败时恢复页面，继续按实际分页读取。
-      await this.page.keyboard.press("Escape");
-      await this.page.getByRole("heading", { name: "TikTok 热卖商品榜", exact: true }).click({ force: true, timeout: 5000 });
+      await clickControl(this.page.getByRole("heading", { name: "TikTok 热卖商品榜", exact: true }));
       await this.ready();
       console.warn("未能切换每页数量，沿用源站当前分页继续采集。");
     }
@@ -173,47 +289,73 @@ export class OfficialRankSource {
 
   async openCategoryMenu() {
     const box = this.page.locator('[role="combobox"][data-tid="m4b_cascader"]');
-    if (await box.getAttribute("aria-expanded") !== "true") await box.click({ force: true, timeout: 5000 });
+    if (await box.getAttribute("aria-expanded") !== "true") await clickControl(box);
   }
 
   async closeCategoryMenu() {
     // 长类目菜单可能覆盖标题，强制点标题会误选另一类目；点击弹层外的 UTC 说明。
-    await this.page.keyboard.press('Escape');
-    await this.page.getByText('(UTC+0)',{exact:true}).click({timeout:5000});
-    await this.page.waitForFunction(() => document.querySelector('[data-tid="m4b_cascader"]')?.getAttribute("aria-expanded") === "false", null, { timeout: 5000 });
+    if(await this.page.locator('[data-tid="m4b_cascader"]').getAttribute('aria-expanded')==='false')return;
+    await this.page.getByText('(UTC+0)',{exact:true}).dispatchEvent('mousedown',{}, {timeout:5000});
+    await clickControl(this.page.getByText('(UTC+0)',{exact:true}));
+    await this.page.waitForFunction(() => document.querySelector('[data-tid="m4b_cascader"]')?.getAttribute("aria-expanded") === "false", null, { timeout: 5000,polling:100 });
+  }
+
+  async setCategoryChecked(input:Locator,checked:boolean){
+    const value=await input.getAttribute('value');
+    if(await input.isChecked()!==checked)await clickControl(input);
+    // React 的受控复选框异步更新，后台页不依赖 requestAnimationFrame 轮询。
+    await this.page.waitForFunction(({value,checked})=>Array.from(document.querySelectorAll('[id^="rank-arco-cascader-popup-"] input')).some(node=>(node as HTMLInputElement).value===value&&(node as HTMLInputElement).checked===checked),{value,checked},{timeout:5000,polling:100});
+  }
+
+  async clearCategorySelection() {
+    await this.closeCategoryMenu();
+    const box=this.page.locator('[data-tid="m4b_cascader"]');
+    const clear=box.locator('.rank-arco-cascader-clear-icon');
+    const selected=await this.page.evaluate(()=>{const raw=localStorage.getItem('pop_product_rank_cascader_value_undefined');if(!raw)return 0;const values=JSON.parse(raw).TopSellingProducts;if(!Array.isArray(values))throw new Error('源站类目偏好格式异常');return values.length;});
+    if(selected){
+      // 页面筛选框先出现，已保存类目的标签和清空按钮会稍后恢复。
+      await clear.waitFor({state:'attached',timeout:10000}).catch(()=>{throw new Error('源站类目清空控件缺失，不能确认总榜范围。');});
+      await this.tableAction(()=>clickControl(clear));
+    }
+    await this.openCategoryMenu();
+    const remaining=await this.page.locator(menuSelector).locator('input[type="checkbox"]').evaluateAll(inputs=>inputs.some(n=>(n as HTMLInputElement).checked||(n as HTMLInputElement).indeterminate));
+    await this.closeCategoryMenu();
+    const saved=await this.page.evaluate(()=>{const raw=localStorage.getItem('pop_product_rank_cascader_value_undefined');return raw?JSON.parse(raw).TopSellingProducts?.length:0;});
+    // 后台页的标签文字可能延迟更新；用受控复选状态和已落盘筛选值双重确认。
+    if(remaining||saved!==0)throw new Error('源站仍有类目筛选，停止读取总榜。');
+    this.categoryId=null;
   }
 
   async category(nextId: string | null) {
     if (nextId === this.categoryId) return;
-    await this.openCategoryMenu();
-    const menu = this.page.locator(menuSelector);
-    if (this.categoryId) await menu.locator(`input[value="${this.categoryId}"]`).press("Space", { timeout: 5000 });
-    if (nextId) {
-      const input = menu.locator(`input[value="${nextId}"]`);
-      await input.press("Space", { timeout: 5000 });
-      if (!await input.isChecked()) throw new Error("源站类别复选框未选中，停止分类。");
+    // 每次先完整清空并等待总榜返回，再选下一类。避免清空/选中两个请求互相覆盖。
+    await this.clearCategorySelection();
+    if(nextId){
+      await this.openCategoryMenu();
+      const input=this.page.locator(menuSelector).locator('.rank-arco-cascader-list-column').first().locator(`input[value="${nextId}"]`);
+      await this.tableAction(async()=>{
+        await this.setCategoryChecked(input,true);
+        await this.closeCategoryMenu();
+      });
+      await this.openCategoryMenu();
+      const ids=await this.page.locator(menuSelector).locator('.rank-arco-cascader-list-column').first().locator('input:checked').evaluateAll(nodes=>nodes.map(n=>(n as HTMLInputElement).value));
+      await this.closeCategoryMenu();
+      if(ids.length!==1||ids[0]!==nextId)throw new Error('源站类目筛选未准确生效，停止类目匹配。');
     }
-    await this.closeCategoryMenu();
-    this.categoryId = nextId;
-    await this.ready();
+    this.categoryId=nextId;
   }
 
   async resetCategory() {
-    await this.openCategoryMenu();
-    const checked = this.page.locator(menuSelector).locator('.rank-arco-cascader-list-column').first().locator('input[type="checkbox"]:checked');
-    // 新会话不沿用人工设置的类别筛选，否则不能称为总榜。
-    while (await checked.count()) await checked.first().press("Space", { timeout: 5000 });
-    await this.closeCategoryMenu();
-    this.categoryId = null;
+    await this.clearCategorySelection();
     const threshold = this.page.getByPlaceholder("请填写数字", { exact: true });
-    if (await threshold.count() && await threshold.inputValue()) { await threshold.fill(""); await threshold.blur(); }
+    if (await threshold.count() && await threshold.inputValue()) { await this.tableAction(async()=>{await threshold.fill("");await threshold.blur();}); }
     await this.ready();
   }
 
   async firstPage() {
     const first = this.page.locator('[aria-label="第 1 页"]');
     if (await first.count() && !(await first.getAttribute("class"))?.includes("item-active")) {
-      await first.click({ force: true, timeout: 5000 }); await this.ready();
+      await this.tableAction(()=>clickControl(first));
     }
   }
 
@@ -284,7 +426,7 @@ export class OfficialRankSource {
       if (products.length >= expectedCount) break;
       const next = this.page.locator('[aria-label="下一个"]');
       if ((await next.getAttribute("class"))?.includes("disabled")) break;
-      await next.click({ force: true, timeout: 5000 });
+      await this.tableAction(()=>clickControl(next));
     }
     return { products, expectedCount, complete: products.length === expectedCount && expectedCount > 0 };
   }
@@ -292,7 +434,7 @@ export class OfficialRankSource {
   async board(days: number, limit: number, previous?: OfficialBoard, withQr=true): Promise<OfficialBoard> {
     await this.resetCategory();
     const totalTab=this.page.getByRole("tab", { name: "总榜", exact: true });
-    await totalTab.click({ force: true, timeout: 5000 });
+    await clickControl(totalTab);
     if (await totalTab.getAttribute("aria-selected")!=="true") throw new Error("未确认源站已选中总榜，停止采集。");
     const dates = await this.range(days);
     await this.pageSize();
@@ -309,20 +451,45 @@ export class OfficialRankSource {
     return { period_days: days, start_date: dates.start, end_date: dates.end, source_timezone: "UTC", metric: "official_hot_products_order_with_gmv_ranges", products: data.products, expected_count: data.expectedCount, complete: data.complete, qr_binding_version: 2 };
   }
 
-  async classify(board: OfficialBoard, categories: { id: string; name: string }[], matches = new Map<string, Set<string>>()) {
-    for (const category of categories) {
-      await this.category(category.id);
-      const data = await this.collect(200, false);
-      for (const p of data.products) {
-        const names = matches.get(p.key) || new Set<string>(); names.add(category.name); matches.set(p.key, names);
+  async classify(board: OfficialBoard, categories: { id: string; name: string }[], matches = new Map<string, Set<string>>(), progress?:{completed:Set<string>;save:()=>Promise<unknown>}) {
+    const previousDelay=this.delayMs;
+    this.delayMs=Math.min(this.delayMs,1200);
+    try {
+      for (const category of categories) {
+        if(progress?.completed.has(category.id))continue;
+        let data!:Awaited<ReturnType<OfficialRankSource['collect']>>;
+        for(let attempt=0;;attempt++){
+          try{
+            await this.category(category.id);
+            data = await this.collect(200, false);
+            if(data.expectedCount>0&&!data.complete)throw new Error(`近 ${board.period_days} 天类目 ${category.name} 分页未完成，保留已核对进度。`);
+            break;
+          }catch(error){
+            const message=error instanceof Error?error.message:String(error);
+            if(attempt>=2||!isTransientCategoryError(message))throw error;
+            console.warn(`${board.period_days} 天类目 ${category.name} 遇到临时异常（第 ${attempt+1} 次重试）：${message.split('\n')[0]}`);
+            if(this.categoryRetryDelayMs>0)await delay(this.categoryRetryDelayMs*(attempt+1));
+            await this.assertMarket();
+            const body=await this.page.locator('body').innerText();
+            const issue=pageIssue(body);
+            if(issue)throw new Error(issue.message);
+            this.categoryId=null;
+          }
+        }
+        for (const p of data.products) {
+          const names = matches.get(p.key) || new Set<string>(); names.add(category.name); matches.set(p.key, names);
+        }
+        if(progress){progress.completed.add(category.id);await progress.save();}
+        console.log(`${board.period_days} 天类别核对：${category.name}，${data.products.length} 件候选。`);
       }
-      console.log(`${board.period_days} 天类别核对：${category.name}，${data.products.length} 件候选。`);
+      for (const p of board.products) {
+        const names = matches.get(p.key);
+        p.category = names?.size === 1 ? [...names][0]! : null;
+      }
+      await this.category(null);
+      return matches;
+    } finally {
+      this.delayMs=previousDelay;
     }
-    for (const p of board.products) {
-      const names = matches.get(p.key);
-      p.category = names?.size === 1 ? [...names][0]! : null;
-    }
-    await this.category(null);
-    return matches;
   }
 }

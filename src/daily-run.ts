@@ -1,51 +1,76 @@
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import {fileURLToPath} from 'node:url';
 import {readFile,mkdir,unlink} from 'node:fs/promises';
-import {marketFromArgs,marketInfo,marketOutput,rankingsRoot} from './markets.ts';
+import {assertMarketSnapshot,marketFromArgs,marketInfo,marketOutput,rankingsRoot} from './markets.ts';
 import {acquireRunLock} from './run-lock.ts';
-import {shouldRetryCollection} from './automation-model.ts';
+import {shouldRetryCollection,freshSnapshots} from './automation-model.ts';
 import {setTimeout as delay} from 'node:timers/promises';
-const root=new URL("../",import.meta.url);
-async function run(file:string,args:string[]=[]) {
-  return await new Promise<number>((resolve,reject)=>{
-    const child=spawn(process.execPath,["--env-file-if-exists=.env.local",file,...args],{cwd:fileURLToPath(root),stdio:"inherit"});
-    child.on("error",reject);child.on("exit",code=>resolve(code??1));
-  });
+import {dailyPipeline} from './daily-pipeline.ts';
+import {resolveSunBrowserProfile,pinnedSunBrowserEnvironment,usesPinnedSunBrowser} from './browser.ts';
+import {atomicJson} from './atomic-file.ts';
+import {prepareRankTabs} from './ranking-source.ts';
+import {runProjectTask} from './project-task.ts';
+
+async function main(){
+ const root=new URL('../',import.meta.url),args=process.argv.slice(2),config=JSON.parse(await readFile(new URL('ranking.config.json',root),'utf8'));
+ const rankingsOnly=args.includes('--rankings-only');
+ if(rankingsOnly&&args.some(arg=>arg==='--resume-categories'||arg==='--resume-details'||arg==='--details-only'))throw new Error('仅采总榜模式不能与补采模式一起使用。');
+ const selected=args.some(a=>a==='--market'||a.startsWith('--market='))||args.some(a=>a.startsWith('--resume')||a==='--details-only');
+ const markets=selected?[marketFromArgs(args)]:(config.markets||['SG']).map((code:string)=>marketInfo(code).code);
+ const concurrency=config.collectionConcurrency??5;
+ if(!Number.isInteger(concurrency)||concurrency<1||concurrency>5||new Set(markets).size!==markets.length||config.dataSource!=='seller_center_only')throw new Error('并行采集仅支持五国固定标签、卖家中心来源及 1–5 的并行数。');
+ await mkdir(rankingsRoot,{recursive:true});
+ const path=new URL('.batch.lock',rankingsRoot),lock=await acquireRunLock(path),started=new Date().toISOString();
+ await lock.writeFile(JSON.stringify({pid:process.pid,started_at:started}));
+ try{
+  const profile=usesPinnedSunBrowser()?await resolveSunBrowserProfile():(await prepareRankTabs(markets)).profile;
+  const env={...process.env,...pinnedSunBrowserEnvironment(profile)};
+  const logDir=new URL('logs/parallel-'+started.replaceAll(/[:.]/g,'-')+'/',rankingsRoot);await mkdir(logDir,{recursive:true});
+  function run(file:string,parameters:string[]=[],market?:string){
+   return runProjectTask(file,parameters,{
+    env,log:market?new URL(market+'.log',logDir):undefined,
+    onOutput:chunk=>process.stdout.write(market?chunk.replace(/^(?=.)/gm,'['+market+'] '):chunk),
+   }).done;
+  }
+  let marketReferenceCode=0,referenceCode=0;
+  if(!rankingsOnly){
+   console.log('先核对全市场 GMV 报告基准、五国汇率、官方头程与税费，再采集商品榜单。');
+   marketReferenceCode=await run('src/market-gmv-refresh.ts');
+   if(marketReferenceCode!==0)console.warn('全市场 GMV 资料未完成新核验，将保留原报告基准并显示状态。');
+   referenceCode=await run('src/pricing-refresh.ts');
+  }
+  const nextArgs=args.filter((a,i)=>a!=='--market'&&!a.startsWith('--market=')&&args[i-1]!=='--market'&&!['--no-enrichment','--defer-ai','--rankings-only'].includes(a));
+  if(rankingsOnly)nextArgs.push('--skip-categories');
+  let statusWrites=Promise.resolve();
+  const states=await dailyPipeline(markets,{
+   collect:async market=>{
+    const began=new Date().toISOString(),parameters=[...nextArgs,'--defer-ai','--market='+market];
+    let code=await run('src/daily.ts',parameters,market);
+    if(code===1){
+     let error='';try{error=JSON.parse(await readFile(new URL('refresh-status.json',marketOutput(market)),'utf8')).error||'';}catch{}
+     if(shouldRetryCollection(code,error)){console.warn('['+market+'] 临时加载异常，等待 5 秒后重试一次。');await delay(5000);code=await run('src/daily.ts',parameters,market);}
+    }
+    let report;try{report=JSON.parse(await readFile(new URL('latest.json',marketOutput(market)),'utf8'));}catch{}
+    let state;try{state=JSON.parse(await readFile(new URL('refresh-status.json',marketOutput(market)),'utf8'));}catch{}
+    const error=state?.error;
+    if(args.includes('--resume-categories') && [0,2].includes(code) && state?.run_id>=began && state.source_generated_at===report?.generated_at){
+     assertMarketSnapshot(report,market);
+     return {code:report.status==='partial'?2:code,error,sourceGeneratedAt:report.generated_at};
+    }
+    if(!rankingsOnly&&code===0&&report?.status==='partial')code=2;
+    return {code,error,sourceGeneratedAt:freshSnapshots([report],[market],began).length?report.generated_at:undefined};
+   },
+   ...(!rankingsOnly?{summarize:async(market:string,source:string)=>{
+    console.log('['+market+'] 进入本机 DeepSeek 单一总结队列。');
+    return run('src/dashboard.ts',['--market='+market,'--force-ai','--expected-source='+source],market);
+   }}:{}),
+   ...(!rankingsOnly&&!args.includes('--no-enrichment')?{enrich:async(market:string,source:string)=>run('src/product-enrichment.ts',['--daily','--from-snapshot','--market='+market,'--expected-source='+source],market)}:{}),
+   progress:states=>{const snapshot={started_at:started,updated_at:new Date().toISOString(),pid:process.pid,concurrency,log_directory:fileURLToPath(logDir),markets:states};statusWrites=statusWrites.then(()=>atomicJson(new URL('parallel-status.json',rankingsRoot),snapshot));}
+  },concurrency);
+  await statusWrites;
+  for(const state of states)console.log(`${state.market}：${state.phase}${state.error?'（'+state.error+'）':''}`);
+  await atomicJson(new URL('parallel-status.json',rankingsRoot),{started_at:started,updated_at:new Date().toISOString(),completed_at:new Date().toISOString(),pid:process.pid,concurrency,log_directory:fileURLToPath(logDir),markets:states});
+  const completedPhase=rankingsOnly?'rankings-ready':'complete';
+  process.exitCode=states.every(s=>s.phase==='failed')?1:states.every(s=>s.phase===completedPhase)&&referenceCode===0&&marketReferenceCode===0?0:2;
+ }finally{await lock.close();await unlink(path);}
 }
-// 汇率先刷新且与卖家中心登录无关；汇率异常不会阻止原榜单任务。
-const args=process.argv.slice(2),config=JSON.parse(await readFile(new URL('ranking.config.json',root),'utf8'));
-const selected=args.some(a=>a==='--market'||a.startsWith('--market=')) || args.some(a=>a.startsWith('--resume')||a==='--details-only');
-const markets=selected?[marketFromArgs(args)]:(config.markets || ['SG']).map((code:string)=>marketInfo(code).code);
-await mkdir(rankingsRoot,{recursive:true});
-const path=new URL('.batch.lock',rankingsRoot),lock=await acquireRunLock(path);
-try{
- await lock.writeFile(JSON.stringify({pid:process.pid,started_at:new Date().toISOString()}));
- let status=await run('src/pricing-refresh.ts');
- let detailsQueue=Promise.resolve();
- const collected:string[]=[];
- for(const market of markets){
-  console.log(`开始刷新${marketInfo(market).name}榜单。`);
-  const nextArgs=args.filter((a,i)=>a!=='--market'&&!a.startsWith('--market=')&&args[i-1]!=='--market'&&a!=='--no-enrichment');
-  let ranking=await run('src/daily.ts',[...nextArgs,`--market=${market}`]);
-  if(ranking===1){
-   let error='';try{error=JSON.parse(await readFile(new URL('refresh-status.json',marketOutput(market)),'utf8')).error || '';}catch{}
-   if(shouldRetryCollection(ranking,error)){
-    console.warn(`${marketInfo(market).name}遇到临时连接或加载异常，等待 5 秒后只重试一次。`);await delay(5000);
-    ranking=await run('src/daily.ts',[...nextArgs,`--market=${market}`]);
-   }
-  }
-  status=status || ranking;
-  if(ranking===0 || ranking===2){
-   collected.push(market);
-   // 图片和译名只读已保存的快照，在独立缓存队列中运行，不占用下一国家的浏览器锁。
-   if(!args.includes('--no-enrichment'))detailsQueue=detailsQueue.then(async()=>{
-    try{const code=await run('src/product-enrichment.ts',['--daily','--cache-only','--from-snapshot',`--market=${market}`]);status=status || code;}
-    catch(error){status=status || 1;console.warn(`${marketInfo(market).name}商品资料补充未完成：`+(error as Error).message);}
-   });
-  }
- }
- await detailsQueue;
- // 全部源站操作结束后，持锁合并缓存，避免覆盖正在写入的国家报告。
- for(const market of collected){const code=await run('src/product-enrichment.ts',['--daily','--apply-only',`--market=${market}`]);status=status || code;}
- process.exitCode=status;
-}finally{await lock.close();await unlink(path);}
+await main().catch(error=>{console.error(error instanceof Error?error.message:'并行任务未完成。');process.exitCode=1;});

@@ -12,8 +12,8 @@ import { treemap } from "./dashboard-layout.ts";
 import { reportHtml } from "./ranking-report.ts";
 import { parseRankRow } from "./ranking-model.ts";
 import type { OfficialBoard } from "./ranking-model.ts";
-import { pendingSummary, writeRefreshState } from "./refresh-state.ts";
-import { saveRefreshReport } from "./refresh-report.ts";
+import { pendingSummary, reusableSummary, writeRefreshState } from "./refresh-state.ts";
+import { saveLatestReport, saveRefreshReport } from "./refresh-report.ts";
 import { composeAnalysis, decodeAnalysis } from "./model-analysis.ts";
 import { sellerCenterUrl, sellerOnlyReport, shouldCollectDetails } from "./seller-scope.ts";
 
@@ -153,6 +153,17 @@ test("先发布新快照的 AI 等待状态，再绑定新总结；拒绝旧总�
     assert.equal(done.generated_at,pending.generated_at);assert.equal(done.daily_summary.source_generated_at,done.generated_at);
     assert.equal(done.daily_summary.text,"本次新快照的对应总结");
     assert.ok((await readFile(new URL("latest-summary.md",output),"utf8")).includes("本次新快照的对应总结"));
+    const beforeVersion=JSON.parse(await readFile(new URL("version.json",output),"utf8"));
+    const latest={...done,warnings:["补充本机状态"]};
+    const html=await saveLatestReport(output,latest);
+    assert.equal(await readFile(new URL("latest.html",output),"utf8"),html);
+    const afterVersion=JSON.parse(await readFile(new URL("version.json",output),"utf8"));
+    assert.notEqual(beforeVersion.content_id,afterVersion.content_id);
+    assert.ok(html.includes(`data-content-version="${afterVersion.content_id}"`));
+    assert.deepEqual(JSON.parse(await readFile(new URL("latest.json",output),"utf8")),latest);
+    assert.ok(!(await readFile(new URL("report.json",runDir),"utf8")).includes("补充本机状态"));
+    await assert.rejects(saveLatestReport(output,{...latest,market:"INVALID"}),/不支持的国家/);
+    assert.deepEqual(JSON.parse(await readFile(new URL("latest.json",output),"utf8")),latest);
     await writeRefreshState(output,{run_id:"test",report_date:r.report_date,started_at:r.generated_at,updated_at:r.generated_at,phase:"complete",step:"数据与总结已完成",source_generated_at:r.generated_at});
     assert.equal(JSON.parse(await readFile(new URL("refresh-status.json",output),"utf8")).phase,"complete");
   } finally {await rm(dir,{recursive:true,force:true});}
@@ -164,4 +175,25 @@ test("单文件报告脚本可执行，外部商品和 AI 文案不能闭合 scr
   const script=html.split('<script>')[1]!.split('</script>')[0]!;assert.doesNotThrow(()=>new Script(script));
   assert.ok(script.includes('\\u003c/script>'));
   assert.ok(!html.includes('src="https://'));
+});
+
+test("类目续采只复用同快照已完成的 AI 总结，并支持从带说明文字的模型输出提取结构化 JSON",()=>{
+  const r=fixture();
+  const okSummary={...pendingSummary(r),status:"ok" as const,text:"有效日报"};
+  assert.equal(reusableSummary({...r,daily_summary:okSummary})?.text,"有效日报");
+  assert.equal(reusableSummary({...r,daily_summary:{...okSummary,status:"deferred"}}),undefined);
+  assert.equal(reusableSummary({...r,daily_summary:{...okSummary,source_generated_at:"2026-11-01T00:00:00Z"}}),undefined);
+  assert.equal(reusableSummary({...r,daily_summary:{...okSummary,market:"MY"}}),undefined);
+
+  const wrapped=`分析如下：\n\`\`\`json\n${modelAnswer()}\n\`\`\`\n以上为本次输出。`;
+  assert.equal(decodeAnalysis(wrapped,r).product_focus,"7d-product-1");
+  const withProse=`说明：{\n"category_focus":"none","category_reason":"结合结构核对。","product_focus":"none","product_reason":"请核对成本。","actions":["核对利润与库存。"]}`;
+  assert.equal(decodeAnalysis(withProse,r).actions[0],"核对利润与库存。");
+
+  const longMover={...product,rank:1,name:"A".repeat(180)};
+  const prevBoard={...structuredClone(board),start_date:"2026-10-23",end_date:"2026-10-29",products:[{...longMover,rank:20}]};
+  const withDash={...r,boards:[{...structuredClone(board),products:[longMover]}]};
+  withDash.dashboard=dashboardData(withDash,[{...r,report_date:"2026-10-31",boards:[prevBoard]}]);
+  const facts=summaryFacts(withDash);
+  assert.equal(facts.periods[0]!.changes!.movers[0]!.name.length,80);
 });

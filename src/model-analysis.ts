@@ -18,9 +18,41 @@ export function analysisSchema(report: RankingReport) {
     actions:{type:"array",minItems:1,maxItems:3,items:{type:"string",minLength:1,maxLength:80,pattern:"^[^0-9０-９$%％]{1,80}$",description:"中文建议，不写数字、金额或收益承诺。"}}
   }};
 }
+export function extractJsonObject(text: string): unknown {
+  const clean = text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  const candidates = [clean.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim()];
+  for (const match of clean.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
+    if (match[1]) candidates.push(match[1].trim());
+  }
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try { return JSON.parse(candidate); } catch { /* 尝试扫描正文中的 JSON 对象 */ }
+  }
+  for (let start = clean.indexOf("{"); start >= 0; start = clean.indexOf("{", start + 1)) {
+    let depth = 0, inString = false, escaped = false;
+    for (let i = start; i < clean.length; i++) {
+      const ch = clean[i]!;
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') inString = true;
+      else if (ch === "{") depth++;
+      else if (ch === "}") {
+        depth--;
+        if (depth === 0) {
+          try { return JSON.parse(clean.slice(start, i + 1)); } catch { break; }
+        }
+      }
+    }
+  }
+  throw new Error("模型未返回有效的结构化分析，请重试。");
+}
+
 export function decodeAnalysis(text: string, report: RankingReport): Analysis {
-  let value: Analysis;
-  try {value=JSON.parse(text.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/, ""));} catch {throw new Error("模型未返回有效的结构化分析，请重试。");}
+  const value = extractJsonObject(text) as Analysis;
   const context=analysisContext(report);
   if (!value || !["none",...context.category_choices.map(c=>c.id)].includes(value.category_focus) || !["none",...context.product_choices.map(p=>p.id)].includes(value.product_focus) || typeof value.category_reason!=="string" || typeof value.product_reason!=="string" || !Array.isArray(value.actions) || value.actions.length<1 || value.actions.length>3) throw new Error("模型未返回完整的分析字段，请重试。");
   for (const sentence of [value.category_reason,value.product_reason,...value.actions]) {

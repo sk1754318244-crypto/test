@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {freshSnapshots,publicationDecision,deploymentUrl,shouldRetryCollection} from './automation-model.ts';
+import {freshSnapshots,publicationDecision,deploymentUrl,shouldRetryCollection,websiteDataStatus,automationCompletion} from './automation-model.ts';
+import {publicationManifest} from './publication-model.ts';
 import {marketSource} from './markets.ts';
 
 function snapshot(market:string,generated_at='2026-11-04T02:00:00Z'){
@@ -29,4 +30,27 @@ test('仅为临时加载故障重试，不重复请求登录、验证或限流�
  assert.equal(shouldRetryCollection(1,'热卖榜没有在 30 秒内稳定加载'),true);
  for(const error of ['检测到验证或访问限制','请登录后重试','HTTP 429 timeout','verify to continue','CAPTCHA timeout','没有可用的榜单'])assert.equal(shouldRetryCollection(1,error),false);
  assert.equal(shouldRetryCollection(2,'timeout'),false);
+});
+
+test('本机已采集但未上传时显示待发布，不能把旧网站回执当成新数据',()=>{
+ const old=snapshot('SG','2026-11-03T02:00:00Z'),latest=snapshot('SG');
+ const receipt={deployed_at:'2026-11-03T03:00:00Z',snapshots:[publicationManifest(old,'old','2026-11-03T02:30:00Z')]};
+ assert.equal(websiteDataStatus([latest],receipt,['SG'])[0]!.state,'pending');
+ const updated={deployed_at:'2026-11-04T03:00:00Z',snapshots:[publicationManifest(latest,'new','2026-11-04T02:30:00Z')]};
+ assert.equal(websiteDataStatus([latest],updated,['SG'])[0]!.state,'current');
+ const changed={...latest,daily_summary:{status:'ok',generated_at:'2026-11-04T03:01:00Z',input_hash:'new-summary',report_date:latest.report_date,source_generated_at:latest.generated_at,market:'SG'}};
+ assert.equal(websiteDataStatus([changed],updated,['SG'])[0]!.state,'pending');
+});
+
+test('发布回执缺失、损坏、重复国家及无效本机报告不会被视为网站已更新',()=>{
+ const latest=snapshot('SG'),manifest=publicationManifest(latest,'new','2026-11-04T02:30:00Z');
+ for(const receipt of [null,{}, {deployed_at:'invalid',snapshots:[manifest]}, {deployed_at:'2026-11-04T03:00:00Z',snapshots:[null]}, {deployed_at:'2026-11-04T03:00:00Z',snapshots:[{...manifest,report_date:'invalid'}]}, {deployed_at:'2026-11-04T03:00:00Z',snapshots:[{...manifest,market:'MY'}]}, {deployed_at:'2026-11-04T03:00:00Z',snapshots:[manifest,manifest]}])assert.equal(websiteDataStatus([latest],receipt,['SG'])[0]!.state,'unknown');
+ assert.equal(websiteDataStatus([{...latest,failure:'验证'}],null,['SG'])[0]!.state,'local-unavailable');
+});
+
+test('仅参考资料发布与本机模式的完成提示不能声称商品榜或网站已刷新',()=>{
+ const reference=automationCompletion(true,true,true,'https://example.com/');
+ assert.match(reference,/参考资料已发布/);assert.match(reference,/商品榜未更新/);
+ assert.match(automationCompletion(false,false,false,''),/未发布网站/);
+ assert.match(automationCompletion(true,true,false,'https://example.com/'),/部分国家、字段或总结未完成/);
 });

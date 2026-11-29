@@ -12,6 +12,15 @@ dist/
 
 # Reusable local product media and translation caches; published snapshot embeds the needed data.
 /data/product-translations.json
+/data/product-translation-reviews.json
 /data/product-images.json
 /data/product-images-*.json
 /data/.product-*.lock
+
+# Dedicated Chrome collector session (cookies and local debugging state).
+.chrome-profile/
+
+# macOS Finder metadata and ad-hoc temporary shell scripts.
+.DS_Store
+**/.DS_Store
+tmp-*.sh

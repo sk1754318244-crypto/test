@@ -5,9 +5,10 @@ export type RankedProduct = {
   gmv_text: string; gmv_low: number | null; gmv_high: number | null;
   clicks_text: string; ctr_text: string; source_rank_text: string;
   product_id: string | null; product_url: string | null; category: string | null;
-  image_url?: string | null; image_data?: string | null; name_zh?: string | null;
+  image_url?: string | null; image_data?: string | null; image_thumbnail?: string; name_zh?: string | null;
 };
 export type OfficialBoard = {
+  thumbnail_sheets?: (string|null)[];
   period_days: number; start_date: string; end_date: string; source_timezone: "UTC";
   metric: "official_hot_products_order_with_gmv_ranges"; products: RankedProduct[];
   expected_count: number; complete: boolean; qr_binding_version: 2;

@@ -1,6 +1,7 @@
 {
   "market": "SG",
   "markets": ["SG", "MY", "VN", "TH", "PH"],
+  "collectionConcurrency": 2,
   "dataSource": "seller_center_only",
   "limit": 200,
   "periods": [

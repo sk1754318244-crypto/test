@@ -3,7 +3,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { resolve, extname, sep } from "node:path";
 import { freightResearch } from "./freight-research.ts";
-import { atomicJson } from "./pricing-reference.ts";
+import { atomicJson } from "./atomic-file.ts";
 import { Readable } from "node:stream";
 import { authGate, secured } from "./auth-worker.ts";
 import { localAuth } from "./auth-local.ts";
@@ -22,7 +22,12 @@ const server=createServer(async(req,res)=>{
     const headers=new Headers();for(const [key,value] of Object.entries(req.headers))if(value!==undefined)headers.set(key,Array.isArray(value)?value.join('; '):value);
     const method=req.method || 'GET';
     const authRequest=new Request('http://'+req.headers.host+(req.url || '/'),{method,headers,...(req.url==='/api/auth/login' && method==='POST'?{body:Readable.toWeb(req),duplex:'half'}:{})} as RequestInit);
-    const gate=await authGate(authRequest,{AUTH_DB:authDb,LOCAL_DEV:true,ASSETS:{fetch:async request=>new Response(request.method==='HEAD'?null:await readFile(new URL('./login.html',import.meta.url),'utf8'),{headers:{'Content-Type':'text/html; charset=utf-8'}})}});
+    const gate=await authGate(authRequest,{AUTH_DB:authDb,LOCAL_DEV:true,LOCAL_REPORTS:true,ASSETS:{fetch:async request=>{
+      const path=new URL(request.url).pathname;
+      if(path==='/login.html')return new Response(request.method==='HEAD'?null:await readFile(new URL('./login.html',import.meta.url),'utf8'),{headers:{'Content-Type':'text/html; charset=utf-8'}});
+      if(!/^\/(?:markets\/(?:MY|VN|TH|PH)\/)?(?:version|refresh-status)\.json$/.test(path))return new Response(null,{status:404});
+      return new Response(await readFile(new URL(path.slice(1),output),'utf8'),{headers:{'Content-Type':'application/json'}});
+    }}});
     if(gate){res.writeHead(gate.status,Object.fromEntries(gate.headers));res.end(Buffer.from(await gate.arrayBuffer()));return;}
     // 对本机已登录页面也禁用缓存，避免退出后浏览器复用旧响应。
     const security=secured(new Response(null));for(const [key,value] of security.headers)res.setHeader(key,value);

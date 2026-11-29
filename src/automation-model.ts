@@ -1,7 +1,29 @@
 import {assertMarketSnapshot} from './markets.ts';
+import {reportRefreshVersion} from './publication-model.ts';
 
 export type AutomationPhase='checking'|'collecting'|'preparing'|'building'|'publishing'|'complete'|'partial'|'failed';
-export type AutomationState={run_id:string;pid:number;started_at:string;updated_at:string;phase:AutomationPhase;step:string;log_file:string;markets:string[];publish:boolean;completed_at?:string;error?:string;collection_exit_code?:number;deployment_url?:string;fresh_markets?:string[]};
+export type AutomationState={run_id:string;pid:number;started_at:string;updated_at:string;phase:AutomationPhase;step:string;log_file:string;markets:string[];publish:boolean;completed_at?:string;error?:string;collection_exit_code?:number;deployment_url?:string;fresh_markets?:string[];translation_pid?:number;translation_log?:string;reference_only?:boolean};
+
+export type WebsiteDataStatus={market:string;local_date?:string;published_date?:string;state:'current'|'pending'|'unknown'|'local-unavailable'};
+// 比较实际上传回执，而不是把本机采集完成或构建完成当成网站更新。
+export function websiteDataStatus(reports:unknown[],receipt:unknown,markets:string[]):WebsiteDataStatus[]{
+ const publication=receipt as {deployed_at?:string;snapshots?:{schema_version?:number;market?:string;report_date?:string;source_generated_at?:string;version?:string}[]}|null;
+ return markets.map(market=>{
+  const report=reports.find(r=>(r as {market?:string})?.market===market) as {market:string;report_date?:string;generated_at?:string}|undefined;
+  try{assertMarketSnapshot(report,market);}catch{return {market,state:'local-unavailable'};}
+  const base={market,local_date:report!.report_date};
+  const matches=Array.isArray(publication?.snapshots)?publication.snapshots.filter(s=>s?.market===market):[];
+  const saved=matches[0];
+  if(typeof publication?.deployed_at!=='string'||!Number.isFinite(Date.parse(publication.deployed_at))||matches.length!==1||saved?.schema_version!==1||typeof saved.source_generated_at!=='string'||!Number.isFinite(Date.parse(saved.source_generated_at))||typeof saved.report_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(saved.report_date)||typeof saved.version!=='string'||!saved.version)return {...base,state:'unknown'};
+  return {...base,published_date:saved.report_date,state:saved.source_generated_at===report!.generated_at&&saved.version===reportRefreshVersion(report!)?'current':'pending'};
+ });
+}
+
+export function automationCompletion(publish:boolean,partial:boolean,referenceOnly:boolean,website:string){
+ if(referenceOnly)return publish?`参考资料已发布：${website}；本轮商品榜未更新，保留各国原采集日期。`:'本机参考资料已更新；本轮商品榜未更新，未发布网站。';
+ if(!publish)return partial?'本机有效数据已保存，部分采集或总结未完成；未发布网站。':'本机数据已更新；未发布网站。';
+ return partial?`本轮有效数据已发布：${website}；部分国家、字段或总结未完成，请查看逐国结果。`:`本轮数据已发布：${website}`;
+}
 
 // 旧快照可以保留，但不能把它计作本次采集成功。
 export function freshSnapshots(reports:unknown[],markets:string[],startedAt:string){
@@ -27,4 +49,12 @@ export function publicationDecision(collectionCode:number,fresh:string[],request
 export function shouldRetryCollection(code:number,error:string){
   if(code!==1 || /验证|登录|限流|访问限制|captcha|verify|access denied|too many requests|not authorized|401|403|429/i.test(error))return false;
   return /timeout|timed out|超时|秒内稳定加载|ECONNRESET|ECONNREFUSED|ERR_CONNECTION|ERR_NETWORK|ERR_TIMED_OUT/i.test(error);
+}
+
+// 参考资料单独刷新不代表商品榜重新采集；只认可成功取得的来源时间。
+export function hasFreshPricingReference(value:unknown,startedAt:string){
+ const start=Date.parse(startedAt);if(!Number.isFinite(start))return false;
+ const r=value as {rates?:Record<string,{fetched_at?:string}>;freight_checks?:Record<string,{status?:string;verified_at?:string}>;tax_checks?:Record<string,Record<string,{status?:string;verified_at?:string}>>}|null;
+ const fresh=(s?:string)=>Number.isFinite(Date.parse(s||''))&&Date.parse(s!)>=start;
+ return !!r&&(Object.values(r.rates||{}).some(f=>fresh(f.fetched_at))||Object.values(r.freight_checks||{}).some(c=>c.status==='verified'&&fresh(c.verified_at))||Object.values(r.tax_checks||{}).some(c=>Object.values(c).some(x=>x.status==='verified'&&fresh(x.verified_at))));
 }

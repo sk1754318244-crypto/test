@@ -47,14 +47,15 @@ test('跨国切换保留统计周期与栏目，HTTP和两种离线目录均正�
  assert.equal(marketNavigationUrl('SG','file:///project/output/rankings/markets/MY/latest.html',false,'MY',7),'file:///project/output/rankings/latest.html?period=7#listings');
  assert.equal(marketNavigationUrl('VN','file:///project/dist/my/index.html',true,'MY',7),'file:///project/dist/vn/index.html?period=7#listings');
 });
-test('关闭长类目菜单不强制点击被覆盖的标题，避免误选另一类目',async()=>{
- const calls:string[]=[];
- const page={keyboard:{press:async(key:string)=>{calls.push(key);}},getByText:(text:string)=>({click:async()=>{calls.push(text);}}),waitForFunction:async()=>{calls.push('verify closed');}} as unknown as Page;
- await new OfficialRankSource(page).closeCategoryMenu();assert.deepEqual(calls,['Escape','(UTC+0)','verify closed']);
+test('后台标签关闭长类目菜单，不争抢键盘焦点或点击可能被覆盖的标题',async()=>{
+ const calls:string[]=[];let expanded='true';
+ const page={on:()=>{},locator:()=>({getAttribute:async()=>expanded}),getByText:(text:string)=>({dispatchEvent:async()=>calls.push('outside mousedown'),evaluate:async()=>{calls.push(text);}}),waitForFunction:async()=>{calls.push('verify closed');}} as unknown as Page;
+ await new OfficialRankSource(page).closeCategoryMenu();assert.deepEqual(calls,['outside mousedown','(UTC+0)','verify closed']);
+ expanded='false';calls.length=0;await new OfficialRankSource(page).closeCategoryMenu();assert.deepEqual(calls,[]);
 });
 test('采集中地址或所选国家改变时拒绝继续读取页面',async()=>{
  let url=marketSource('SG'),visible=true;
- const page={url:()=>url,getByText:()=>({filter:()=>({first:()=>({isVisible:async()=>visible})})})} as unknown as Page;
+ const page={on:()=>{},url:()=>url,getByText:()=>({filter:()=>({first:()=>({isVisible:async()=>visible})})})} as unknown as Page;
  const source=new OfficialRankSource(page,3000,'MY');
  await assert.rejects(source.assertMarket(),/页面国家发生变化/);
  url=marketSource('MY');visible=false;await assert.rejects(source.assertMarket(),/页面国家发生变化/);

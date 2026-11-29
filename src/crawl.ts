@@ -10,9 +10,7 @@ import { openCollectorBrowser } from "./browser.ts";
 import { readProductSummary } from "./product-page.ts";
 
 const root = new URL("../", import.meta.url);
-const sunbrowser = process.argv.includes("--sunbrowser");
 const currentOnly = process.argv.includes("--current");
-if (currentOnly && !sunbrowser) throw new Error("当前页模式需要 --sunbrowser。");
 const lines = (await readFile(new URL("product-urls.txt", root), "utf8"))
   .split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith("#"));
 const urls = [...new Set(lines)];
@@ -45,7 +43,7 @@ async function save(): Promise<void> {
   await writeFile(`${base}.json`, JSON.stringify(records, null, 2), "utf8");
   await writeFile(`${base}.csv`, "\uFEFF" + [columns.map(csvCell).join(","), ...records.map(row => columns.map(key => csvCell(row[key])).join(","))].join("\r\n"), "utf8");
 }
-const connection = await openCollectorBrowser(sunbrowser, currentOnly);
+const connection = await openCollectorBrowser(currentOnly);
 const terminal = createInterface({ input: stdin, output: stdout });
 try {
   const page = connection.page;

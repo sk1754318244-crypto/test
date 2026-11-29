@@ -8,7 +8,7 @@ export interface AuthDatabase {
  prepare(sql:string):AuthStatement;
  batch(statements:AuthStatement[]):Promise<{results:Record<string,unknown>[]}[]>;
 }
-export interface AuthEnv { LOCAL_DEV?:boolean|string; AUTH_DB?:AuthDatabase; ASSETS:{fetch(request:Request):Promise<Response>}; }
+export interface AuthEnv { LOCAL_REPORTS?:boolean; LOCAL_DEV?:boolean|string; AUTH_DB?:AuthDatabase; ASSETS:{fetch(request:Request):Promise<Response>}; }
 const SESSION_SECONDS=12*60*60, COOKIE='__Host-yq_session';
 // Chrome 的持久 Cookie 最长 400 天；管理员每次回访时检查并按日续期。
 const ADMIN_SESSION_SECONDS=400*24*60*60, ADMIN_RENEW_AFTER=24*60*60;
@@ -62,6 +62,13 @@ async function readLogin(request:Request){
  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
  try{return JSON.parse(new TextDecoder().decode(bytes));}catch{return null;}
 }
+// 只允许读取已知市场的状态文件，复用本次已完成的会话校验。
+async function statusAsset(env:AuthEnv,url:URL,path:string) {
+ try {
+  const response=await env.ASSETS.fetch(new Request(new URL(path,url)));
+  return response.ok && response.headers.get('Content-Type')?.includes('application/json') ? await response.json() : null;
+ } catch { return null; }
+}
 export async function authGate(request:Request,env:AuthEnv):Promise<Response|null>{
  const url=new URL(request.url),path=url.pathname,now=Math.floor(Date.now()/1000);
  const local=(env.LOCAL_DEV===true || env.LOCAL_DEV==='true') && ['localhost','127.0.0.1'].includes(url.hostname);
@@ -111,7 +118,14 @@ export async function authGate(request:Request,env:AuthEnv):Promise<Response|nul
    await db.prepare('UPDATE auth_admin_sessions SET expires_at=? WHERE token_hash=? AND expires_at>?').bind(now+ADMIN_SESSION_SECONDS,await tokenHash(token),now).run();
    headers['Set-Cookie']=cookie(token,ADMIN_SESSION_SECONDS,local);
   }
-  return json(200,{username:user.username,role:user.is_admin===1?'admin':'viewer',persistent:user.is_admin===1},headers);
+  const account={username:user.username,role:user.is_admin===1?'admin':'viewer',persistent:user.is_admin===1};
+  const market=url.searchParams.get('market');
+  if(market===null)return json(200,account,headers);
+  if(!['SG','MY','VN','TH','PH'].includes(market))return json(400,{error:'未知市场。'});
+  const localReports=local && env.LOCAL_REPORTS===true;
+  const prefix=market==='SG'?'/':localReports?'/markets/'+market+'/':'/'+market.toLowerCase()+'/';
+  const [version,state]=await Promise.all([statusAsset(env,url,prefix+'version.json'),localReports?statusAsset(env,url,prefix+'refresh-status.json'):null]);
+  return json(200,{...account,version,state},headers);
  }
  if(!user){
   if(path.startsWith('/api/') || !['GET','HEAD'].includes(request.method))return json(401,{error:'请先登录。'});
@@ -123,7 +137,22 @@ export async function authGate(request:Request,env:AuthEnv):Promise<Response|nul
 }
 export default {
  async fetch(request:Request,env:AuthEnv){
-  try{return await authGate(request,env) || secured(await env.ASSETS.fetch(request));}
+  try{
+   const gate=await authGate(request,env);
+   if(gate)return gate;
+   const url=new URL(request.url);
+   if(/^\/(?:my\/|ph\/|th\/|vn\/)?latest(?:\.html)?$/.test(url.pathname)){
+    url.pathname=url.pathname.slice(0,url.pathname.lastIndexOf('/')+1);
+    return secured(await env.ASSETS.fetch(new Request(url,request)));
+   }
+   const asset=secured(await env.ASSETS.fetch(request));
+   // 仅公共界面代码和样式包含在此白名单中，账号和报告数据始终单独返回。
+   const path=new URL(request.url).pathname;
+   if(asset.status===200 && /^\/assets\/dashboard-[a-f0-9]{64}\.(css|js)$/.test(path) && /^(text\/css|(?:application|text)\/javascript)\b/i.test(asset.headers.get('Content-Type')||'')){
+    asset.headers.set('Cache-Control','private, max-age=31536000, immutable');
+   }
+   return asset;
+  }
   catch{return json(503,{error:'登录服务暂时不可用，请稍后重试。'});}
  }
 };

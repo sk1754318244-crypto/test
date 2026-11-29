@@ -1,16 +1,13 @@
-import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { mkdir, readFile } from "node:fs/promises";
+import { atomicJson } from "./atomic-file.ts";
+import type {PolicyReference} from './policy-refresh.ts';
 import type {ShopCurrency} from './freight-model.ts';
 
 export const fxSourceUrl="https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/ccpr.json";
 export const multiFxSourceUrl='https://api.frankfurter.dev/v2/rates?base=CNY&quotes=SGD,MYR,VND,THB,PHP';
 export const fxCurrencies:ShopCurrency[]=['SGD','MYR','VND','THB','PHP'];
 export type FxRate={base:"CNY";quote:ShopCurrency;rate:number;inverse:number;rate_date:string;fetched_at:string;source:string;source_url:string};
-export type PricingReference={fx?:FxRate;rates?:Partial<Record<ShopCurrency,FxRate>>;checked_at?:string;fx_error?:string;fx_errors?:Partial<Record<ShopCurrency,string>>};
-export async function atomicJson(path:URL,value:unknown) {
-  const temporary=new URL(path.href+"."+randomUUID()+".tmp");
-  await writeFile(temporary,JSON.stringify(value,null,2),"utf8");await rename(temporary,path);
-}
+export type PricingReference=PolicyReference&{fx?:FxRate;rates?:Partial<Record<ShopCurrency,FxRate>>;checked_at?:string;fx_error?:string;fx_errors?:Partial<Record<ShopCurrency,string>>};
 export function parseChinaMoneyFx(raw:unknown,now=new Date()):FxRate {
   const data=raw as {data?:{lastDate?:string};records?:{vrtEName?:string;price?:string}[]};
   const pair=data.records?.filter(r=>r.vrtEName==="SGD/CNY");
@@ -27,7 +24,7 @@ export function parseFrankfurterFx(raw:unknown,quote:ShopCurrency,now=new Date()
   if(!fxCurrencies.includes(quote)||rows.length!==1||row.base!=='CNY'||typeof rate!=='number'||!Number.isFinite(rate)||rate<=1e-8||rate>=1e8||!validDate)throw new Error(quote+' 参考汇率缺失、重复、过期或方向不符，保留旧值。');
   return {base:'CNY',quote,rate,inverse:1/rate,rate_date:date,fetched_at:now.toISOString(),source:'Frankfurter · 多来源参考汇率',source_url:multiFxSourceUrl};
 }
-export async function refreshPricingReference(output:URL,fetcher:typeof fetch=fetch) {
+export async function refreshPricingReference(output:URL,fetcher:typeof fetch=fetch,options:{persist?:boolean}={}) {
   await mkdir(output,{recursive:true});const path=new URL("pricing-reference.json",output);
   let previous:PricingReference={};try{previous=JSON.parse(await readFile(path,"utf8"));}catch{}
   const result:PricingReference={...previous,rates:{...previous.rates},fx_errors:{},checked_at:new Date().toISOString()};
@@ -44,5 +41,5 @@ export async function refreshPricingReference(output:URL,fetcher:typeof fetch=fe
   }
   result.fx=result.rates!.SGD;
   if(result.fx_errors!.SGD)result.fx_error=result.fx_errors!.SGD;else delete result.fx_error;
-  await atomicJson(path,result);return result;
+  if(options.persist!==false)await atomicJson(path,result);return result;
 }

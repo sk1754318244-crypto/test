@@ -1,9 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title"><title id="title">商品榜单</title>
-    <g stroke="#443EAA" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M20 70a8 8 0 0 1 8-8h22v46H20Z" fill="#9391D9" fill-opacity=".42"/>
-      <path d="M78 80h22a8 8 0 0 1 8 8v20H78Z" fill="#9391D9" fill-opacity=".2"/>
-      <path d="M50 60a8 8 0 0 1 8-8h12a8 8 0 0 1 8 8v48H50Z" fill="#443EAA"/>
-      <path d="m64 15 4.7 9.5 10.5 1.5-7.6 7.4 1.8 10.4-9.4-4.9-9.4 4.9 1.8-10.4-7.6-7.4 10.5-1.5Z" fill="#9391D9" fill-opacity=".32"/>
-    </g>
-    <path d="M64 66v12" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
-  </svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">商品榜单</title>
+  <defs>
+    <linearGradient id="v1-rk-main" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6B64F6"/>
+      <stop offset="100%" stop-color="#443EAA"/>
+    </linearGradient>
+    <linearGradient id="v1-rk-soft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#C8C4FF" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#9391D9" stop-opacity="0.36"/>
+    </linearGradient>
+    <linearGradient id="v1-rk-star" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <rect x="18" y="62" width="28" height="46" rx="8" fill="url(#v1-rk-soft)" stroke="#443EAA" stroke-width="4.5"/>
+  <rect x="82" y="74" width="28" height="34" rx="8" fill="url(#v1-rk-soft)" stroke="#443EAA" stroke-width="4.5"/>
+  <rect x="46" y="48" width="36" height="60" rx="10" fill="url(#v1-rk-main)" stroke="#352F91" stroke-width="4.5"/>
+  <path d="M64 64v18M57 70l7-6" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M64 13l4.6 9.3 10.3 1.5-7.4 7.2 1.7 10.2-9.2-4.8-9.2 4.8 1.7-10.2-7.4-7.2 10.3-1.5Z" fill="url(#v1-rk-star)" stroke="#D97706" stroke-width="3.2" stroke-linejoin="round"/>
+</svg>

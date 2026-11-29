@@ -12,9 +12,9 @@
   "verification_status": "verified",
   "version": "2026-10-30",
   "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN",
-  "source_file": "reference-sources/tiktok-sea-20261030.xlsx",
-  "sha256": "a5a44e482ce807e66cd4e04e170a3d92b8b467056dec1f2212bec7c574b37699",
+  "source_file": "reference-sources/tiktok-sea-20261030-fde1f0ddf047.xlsx",
+  "sha256": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485",
   "route": "中国大陆直邮 → 菲律宾全境",
-  "checked_at": "2026-11-04T08:18:27.175815+00:00",
-  "note": "头程仅对应原表跨境物流成本，按实重、每10g进位，不包含各地区尾程、关税及其他商家支出。表内注明报价不含SST。文件版本与国家子表生效日期分别列出；实际计费重、特殊品类、超规品和临时价格测试仍需核对账单。"
+  "checked_at": "2026-11-05T05:26:40.959993+00:00",
+  "note": "头程对应官方原表跨境物流成本，按实重、每10g进位；不含尾程、关税及其他商家支出，原表注明不含SST。特殊品类、超规品及短期价格测试须核对实际账单。"
 }

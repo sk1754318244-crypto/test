@@ -7,7 +7,7 @@ export async function acquireRunLock(path: URL) {
     const original = await stat(path);
     let pid: number;
     try { pid = JSON.parse(await readFile(path, "utf8")).pid; }
-    catch { throw new Error("采集任务锁损坏，请检查 output/rankings/.daily.lock 后再处理。"); }
+    catch { throw new Error("采集任务锁损坏，请检查对应的任务锁文件后再处理。"); }
     if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error("任务锁中的 PID 无效，保留文件以便检查。");
     try { process.kill(pid, 0); throw new Error("已有 daily 任务仍在运行，请勿重复启动。"); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }

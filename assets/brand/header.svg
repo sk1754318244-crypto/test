@@ -1,18 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2880" height="320" viewBox="0 0 2880 320" role="img" aria-labelledby="title">
- <title id="title">远擎品牌顶部背景</title>
- <defs>
-  <linearGradient id="base" x1="0" y1="0" x2="1" y2=".15"><stop stop-color="#FBFAFF"/><stop offset=".56" stop-color="#F6F5FD"/><stop offset="1" stop-color="#ECEAF9"/></linearGradient>
-  <linearGradient id="ribbon" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#443EAA" stop-opacity=".12"/><stop offset="1" stop-color="#9391D9" stop-opacity=".23"/></linearGradient>
- </defs>
- <rect width="2880" height="320" fill="url(#base)"/>
- <g transform="translate(2240 -108) rotate(13 200 200)">
-  <rect x="0" y="0" width="350" height="350" rx="65" fill="none" stroke="url(#ribbon)" stroke-width="70"/>
-  <rect x="222" y="181" width="250" height="250" rx="49" fill="none" stroke="#9391D9" stroke-opacity=".18" stroke-width="50"/>
- </g>
- <g fill="none" stroke="#443EAA" stroke-opacity=".12" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-  <path d="m2050 259 100-34 91 17 112-89 88 18 94-48 128 20"/>
- </g>
- <g fill="#F4F2FC" stroke="#9391D9" stroke-width="3" stroke-opacity=".7">
-  <circle cx="2150" cy="225" r="7"/><circle cx="2353" cy="153" r="7"/><circle cx="2535" cy="123" r="7"/>
- </g>
+  <title id="title">远擎品牌顶部背景</title>
+  <defs>
+    <linearGradient id="v1-hb-bg" x1="0" y1="0" x2="1" y2="0.35">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="52%" stop-color="#F7F5FF"/>
+      <stop offset="100%" stop-color="#EAE6FE"/>
+    </linearGradient>
+    <radialGradient id="v1-hb-glow1" cx="0.82" cy="0.18" r="0.38">
+      <stop offset="0%" stop-color="#6D65F5" stop-opacity="0.22"/>
+      <stop offset="65%" stop-color="#9A94F8" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#9A94F8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="v1-hb-glow2" cx="0.64" cy="0.92" r="0.32">
+      <stop offset="0%" stop-color="#443EAA" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#443EAA" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="v1-hb-glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#E4E0FF" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="v1-hb-line" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8B86EE" stop-opacity="0.2"/>
+      <stop offset="50%" stop-color="#443EAA" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#6B63F6" stop-opacity="0.72"/>
+    </linearGradient>
+    <pattern id="v1-hb-dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.4" fill="#635BFF" fill-opacity="0.11"/>
+    </pattern>
+  </defs>
+  <rect width="2880" height="320" fill="url(#v1-hb-bg)"/>
+  <rect x="1440" width="1440" height="320" fill="url(#v1-hb-dots)"/>
+  <rect width="2880" height="320" fill="url(#v1-hb-glow1)"/>
+  <rect width="2880" height="320" fill="url(#v1-hb-glow2)"/>
+  <g transform="translate(2260, -76) rotate(12 240 240)">
+    <rect x="0" y="0" width="380" height="380" rx="74" fill="url(#v1-hb-glass)" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="2.5"/>
+    <rect x="70" y="70" width="240" height="240" rx="48" fill="none" stroke="#625AF2" stroke-opacity="0.18" stroke-width="44"/>
+    <rect x="210" y="185" width="220" height="220" rx="44" fill="url(#v1-hb-glass)" stroke="#8F89F8" stroke-opacity="0.32" stroke-width="2"/>
+  </g>
+  <path d="M1880 256 C2010 238, 2065 192, 2180 202 C2285 212, 2345 130, 2465 136 C2570 142, 2655 72, 2790 84" fill="none" stroke="url(#v1-hb-line)" stroke-width="4" stroke-linecap="round"/>
+  <g fill="#FFFFFF" stroke="#534CE2" stroke-width="3.5">
+    <circle cx="2180" cy="202" r="7"/>
+    <circle cx="2465" cy="136" r="8"/>
+    <circle cx="2682" cy="92" r="6.5"/>
+  </g>
 </svg>

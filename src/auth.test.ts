@@ -5,6 +5,7 @@ import worker,{passwordHash,tokenHash,type AuthEnv} from './auth-worker.ts';
 import {sqliteAuth} from './auth-local.ts';
 import {AUTH_SCHEMA} from './auth-schema.ts';
 const username='yq_abcdefghjkmn',password='Test-Password-not-real-29';
+const thumbnail='/product-thumbnails/'+'a'.repeat(64)+'.webp';
 async function setup(){
  const db=new DatabaseSync(':memory:');db.exec(AUTH_SCHEMA);
  db.prepare('INSERT INTO auth_users VALUES(?,?,?,?,1)').run(username,'1'.repeat(32),await passwordHash(password,'1'.repeat(32)),100000);
@@ -16,7 +17,7 @@ async function setup(){
 }
 test('未登录时根路径、备用HTML、JSON、POST和伪造Cookie都无法读取私密资产，缺数据库关闭访问',async()=>{
  const h=await setup();
- for(const path of ['/','/latest.html','/index.html','/latest.json','/site/report.json','/other']){
+ for(const path of ['/','/latest.html','/index.html','/latest.json','/site/report.json','/other',thumbnail]){
   const response=await h.send(path,{headers:{Cookie:'__Host-yq_session='+'a'.repeat(64)}});
   assert.equal(response.status,303);assert.equal(response.headers.get('location'),'/login');assert.ok(!(await response.text()).includes('PRIVATE REPORT'));
  }
@@ -34,12 +35,14 @@ test('密码校验、CSRF、随机会话摘要、退出和账号停用均在服�
  const cookie=setCookie.split(';')[0]!,token=cookie.split('=')[1]!;
  const stored=h.db.prepare('SELECT token_hash FROM auth_sessions').get() as {token_hash:string};assert.equal(stored.token_hash,await tokenHash(token));assert.notEqual(stored.token_hash,token);
  const report=await h.send('/',{headers:{Cookie:cookie}});assert.equal(await report.text(),'PRIVATE REPORT');assert.match(report.headers.get('cache-control')!,/no-store/);
+ assert.equal((await h.send(thumbnail,{headers:{Cookie:cookie}})).status,200);
  assert.equal((await h.send('/private/auth-import.sql',{headers:{Cookie:cookie}})).status,404);
  assert.equal((await h.send('/',{headers:{Cookie:cookie+'; '+cookie}})).status,303);
  h.db.prepare('UPDATE auth_users SET enabled=0').run();assert.equal((await h.send('/',{headers:{Cookie:cookie}})).status,303);
  h.db.prepare('UPDATE auth_users SET enabled=1').run();
  const logout=await h.send('/api/auth/logout',{method:'POST',headers:{Origin:'https://site.test',Cookie:cookie}});assert.equal(logout.status,200);assert.match(logout.headers.get('set-cookie')!,/Max-Age=0/);
- assert.equal((await h.send('/',{headers:{Cookie:cookie}})).status,303);h.db.close();
+ assert.equal((await h.send('/',{headers:{Cookie:cookie}})).status,303);
+ assert.equal((await h.send(thumbnail,{headers:{Cookie:cookie}})).status,303);h.db.close();
 });
 test('过期会话和账号暴力尝试会被阻止，登录请求体有上限',async()=>{
  const h=await setup();const login=await h.login(),cookie=login.headers.get('set-cookie')!.split(';')[0]!;
@@ -81,4 +84,27 @@ test('管理员长期会话不能绕过停用、撤销身份或过期检查，�
  h.db.prepare('UPDATE auth_users SET enabled=1').run();h.db.prepare('DELETE FROM auth_admins').run();assert.equal((await h.send('/',{headers:{Cookie:cookie}})).status,303);
  h.db.prepare('INSERT INTO auth_admins VALUES(?)').run(username);h.db.prepare('UPDATE auth_admin_sessions SET expires_at=0').run();
  const expired=await h.send('/api/auth/session',{headers:{Cookie:cookie}});assert.equal(expired.status,401);assert.equal(expired.headers.get('set-cookie'),null);h.db.close();
+});
+
+test('一次鉴权同时返回当前国家版本，禁用或退出后不能读取版本或商品图',async()=>{
+ const h=await setup(),cookie=(await h.login()).headers.get('set-cookie')!.split(';')[0]!;
+ const assets:string[]=[];
+ h.env.ASSETS.fetch=async request=>{assets.push(new URL(request.url).pathname);return Response.json({market:'MY'});};
+ const status=()=>h.send('/api/auth/session?market=MY',{headers:{Cookie:cookie}});
+ assert.equal((await (await status()).json()).version.market,'MY');assert.deepEqual(assets,['/my/version.json']);
+ h.db.prepare('UPDATE auth_users SET enabled=0').run();assert.equal((await status()).status,401);
+ assert.equal((await h.send(thumbnail,{headers:{Cookie:cookie}})).status,303);
+ h.db.prepare('UPDATE auth_users SET enabled=1').run();await h.send('/api/auth/logout',{method:'POST',headers:{Origin:'https://site.test',Cookie:cookie}});
+ assert.equal((await status()).status,401);assert.deepEqual(assets,['/my/version.json']);h.db.close();
+});
+
+test('只有按内容命名的界面代码可在浏览器复用，版本、榜单和图片均禁止持久缓存',async()=>{
+ const h=await setup(),cookie=(await h.login()).headers.get('set-cookie')!.split(';')[0]!;
+ h.env.ASSETS.fetch=async request=>new Response('fixture',{headers:{'Content-Type':request.url.endsWith('.js')?'text/javascript':'application/json'}});
+ const cache=async(path:string)=>(await h.send(path,{headers:{Cookie:cookie}})).headers.get('cache-control')!;
+ const digest='a'.repeat(64);
+ assert.match(await cache('/assets/dashboard-'+digest+'.js'),/private, max-age=.*immutable/);
+ for(const path of ['/assets/pricing-'+digest+'.json','/assets/sg-30d-'+digest+'.json','/assets/other.js',thumbnail,'/version.json'])assert.match(await cache(path),/no-store/);
+ assert.equal((await h.send('/assets/dashboard-'+digest+'.js')).status,303);
+ h.db.close();
 });

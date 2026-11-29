@@ -55,7 +55,7 @@ test('非新加坡物流检索绑定所选国家，不把新加坡价卡发送�
  const html='<a class="result__a" href="https://seller.tiktokglobalshop.com/university/essay?knowledge_id=123">马来西亚物流</a><a class="result__snippet">请核对本国价卡。</a>';
  const result=await freightResearch('头程运费',{market:'MY',env:{},fetcher:async(url,options)=>{
   if(String(url).includes('duckduckgo')){const q=new URL(String(url)).searchParams.get('q')!;assert.ok(q.includes('马来西亚'));assert.ok(!q.includes('新加坡'));return new Response(html);}
-  const body=JSON.parse(String(options?.body)),input=JSON.parse(body.messages[1].content);assert.equal(input.market,'MY');assert.equal(input.verified_card,undefined);assert.ok(body.messages[0].content.includes('马来西亚'));
+  const body=JSON.parse(String(options?.body)),input=JSON.parse(body.messages[1].content);assert.equal(input.market,'MY');assert.equal(input.verified_card.market,'MY');assert.equal(input.verified_card.currency,'MYR');assert.ok(body.messages[0].content.includes('马来西亚'));
   return Response.json({done:true,message:{content:JSON.stringify({summary:'当前站点缺少已核验价卡，需要核对原始官方资料。',notes:['不能使用其他国家运费。']})}});
  }});assert.equal(result.market,'MY');
 });

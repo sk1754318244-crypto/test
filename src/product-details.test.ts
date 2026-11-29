@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Script,createContext } from 'node:vm';
-import { safeImageUrl,safeImageData,titleKey,mergeProductDetails,translateBatch } from './product-details.ts';
+import { safeImageUrl,safeImageData,titleKey,mergeProductDetails,translateBatch,sameTitleNumbers,protectTitleSpecs,restoreTitleSpecs,usableTranslation,titleTranslationParts,assembleTranslatedParts,translateTitleParts } from './product-details.ts';
 import type { RankingReport } from './dashboard-data.ts';
 
 test('商品图片仅接受官方CDN或内嵌栅格图，不允许脚本、SVG、私网和伪造子域',()=>{
@@ -28,6 +28,45 @@ test('翻译按id对齐，数字缺失的结果不保存；云端模型不可用
   assert.deepEqual(result.map(p=>[p.name,p.zh]),[['Toy 5','玩具 5']]);
   await assert.rejects(translateBatch(['Toy'],{env:{OLLAMA_MODEL:'model:cloud'},fetcher}),/仅使用本机/);
   await assert.rejects(translateBatch(['Cat','Dog'],{env:{},fetcher:async()=>Response.json({done:true,message:{content:JSON.stringify({translations:[{id:'0',text:'猫'},{id:'0',text:'狗'}]})}})}),/未一一对应/);
+});
+test('规格校验核对每个数字的次数，不能因其他地方有同一数字就放行改写的型号',()=>{
+ const name='NB70+4/S54+4/S80+2/M76+3 3 packs';
+ assert.equal(sameTitleNumbers(name,'3包 NB70+4/S54+4/S80+2/M76+3'),true);
+ assert.equal(sameTitleNumbers(name,'3包 NB70+4/S54+7/S80+2/M76+3'),false);
+ assert.equal(sameTitleNumbers('2 x 2','玩具 2'),false);
+ const p=protectTitleSpecs(name);assert.ok(!p.title.includes('NB70'));assert.equal(restoreTitleSpecs(p.title,p),name);
+ assert.equal(restoreTitleSpecs(p.title.replace(p.specs[0]!.token,''),p),null);
+ assert.equal(restoreTitleSpecs(p.title+p.specs[0]!.token,p),null);
+ assert.equal(usableTranslation('3 gói tã Huggies',{name:'3 gói tã Huggies',zh:'Huggies纸尿裤3片'}),false);
+ assert.equal(usableTranslation('3 gói tã Huggies',{name:'3 gói tã Huggies',zh:'Huggies纸尿裤3包，赠湿巾'}),false);
+ assert.equal(usableTranslation('3 gói tã Huggies',{name:'3 gói tã Huggies',zh:'Huggies纸尿裤3包'}),true);
+ assert.equal(usableTranslation('Toy',{name:'Toy',zh:'玩具 __YQ_SPEC_Z__'}),false);
+});
+test('无效的旧缓存与内嵌译名不能继续冒充可用翻译，规格完整的结果才显示',()=>{
+ const r={boards:[{products:[{key:'a',name:'Toy 2',name_zh:'旧玩具3'}]}]} as unknown as RankingReport;
+ const wrong={version:1 as const,entries:{[titleKey('Toy 2')]:{name:'Toy 2',zh:'玩具3',model:'local',generated_at:'now'}}};
+ const result=mergeProductDetails(r,wrong,{version:1,entries:{}});assert.equal(result.boards[0]!.products[0]!.name_zh,null);
+ wrong.entries[titleKey('Toy 2')]!.zh='玩具2';assert.equal(mergeProductDetails(r,wrong,{version:1,entries:{}}).boards[0]!.products[0]!.name_zh,'玩具2');
+});
+test('本机模型返回代码块或规格占位符时能恢复原始规格，重复数字不得改写',async()=>{
+ const name='2.5g Gold 999.9',p=protectTitleSpecs(name);
+ const result=await translateBatch([name],{env:{},fetcher:async()=>Response.json({done:true,message:{content:'```json\n'+JSON.stringify({translations:[{id:'0',text:p.specs[0]!.token+' 金条 '+p.specs[1]!.token}]})+'\n```'}})});
+ assert.equal(result[0]!.zh,'2.5g 金条 999.9');
+});
+test('困难标题按片段翻译，品牌、型号、数字和包装数由程序拼接，不允许模型新增数字',()=>{
+ const name='Combo 4 Lon Hipp Organic 800g',parts=titleTranslationParts(name),needed=parts.filter(p=>!p.literal);
+ assert.equal(needed.length,1);assert.equal(assembleTranslatedParts(name,parts,{[needed[0]!.id]:'组合装'}),'组合装4罐 Hipp Organic 800g');
+ assert.equal(assembleTranslatedParts(name,parts,{[needed[0]!.id]:'组合装2'}),null);
+ assert.equal(assembleTranslatedParts(name,parts,{}),null);
+ const thai='แหวน 1 สลึง ทองคำแท้ 96.5% ห้างทองนพเก้าเพชรบุรี',plan=titleTranslationParts(thai),words=Object.fromEntries(plan.filter(p=>!p.literal).map(p=>[p.id,'黄金戒指']));
+ assert.ok(assembleTranslatedParts(thai,plan,words)?.includes('ห้างทองนพเก้าเพชรบุรี'));
+ words[plan.find(p=>!p.literal)!.id]='แหวน黄金';assert.equal(assembleTranslatedParts(thai,plan,words),null);
+});
+test('相同标题仅规格不同可复用已校验的片段，不重复推理且不串用原始数字',async()=>{
+ let calls=0;const first='50g Gold Bar 999.9 Fine Gold | PAMP Suisse | Swiss Made';
+ const fetcher:typeof fetch=async()=>{calls++;return Response.json({done:true,message:{content:JSON.stringify(Object.fromEntries(titleTranslationParts(first).filter(p=>!p.literal).map(p=>[p.id,p.text.includes('Swiss')?'瑞士制造':p.text.includes('Fine')?'足金':'金条'])))}});};
+ const a=await translateTitleParts(first,{env:{OLLAMA_MODEL:'fragment-cache-fixture'},fetcher}),b=await translateTitleParts(first.replace('50g','100g'),{env:{OLLAMA_MODEL:'fragment-cache-fixture'},fetcher});
+ assert.ok(a&&b);assert.equal(calls,1);assert.ok(a.zh.includes('50g'));assert.ok(b.zh.includes('100g'));assert.ok(!b.zh.includes('50g'));assert.ok(b.zh.includes('PAMP Suisse'));
 });
 test('中文浮窗等待1000ms，快速移开不显示，滚动后重新计时，Escape关闭',async()=>{
   let now=0,next=0;const timers=new Map<number,{at:number;fn:()=>void}>(),nodes=new Map<string,any>(),events=new Map<string,Function>(),docEvents=new Map<string,Function>();
