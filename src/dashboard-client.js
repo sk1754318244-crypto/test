@@ -120,13 +120,7 @@ function categories() { return report.category_boards.find(b => b.period_days ==
 function analytics() { return report.dashboard?.periods.find(p => p.days === period); }
 function localDay() { return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); }
 function freshness() {
-  const messages = [];
-  if (report.report_date !== localDay()) messages.push('当前展示 '+report.report_date+' 的有效快照，尚非今日数据。');
-  const attempt = report.dashboard?.latest_attempt;
-  const newerTaskRunning=liveRefreshState && ['collecting','analyzing'].includes(liveRefreshState.phase) && Date.now()-Date.parse(liveRefreshState.updated_at)<2*60*60*1000 && liveRefreshState.started_at>attempt?.generated_at;
-  if (attempt?.failed && attempt.generated_at >= report.generated_at && !newerTaskRunning) messages.push(attempt.report_date+' 最近一次采集未完成，请检查 SunBrowser 榜单页后重试；已保留上一份有效数据。');
-  if (report.status !== 'complete') messages.push('本份报告有缺失字段，请查看底部采集质量。');
-  $('freshness').textContent = messages.join(' ');
+  $('freshness').textContent = freshnessMessages(report, localDay(), liveRefreshState).join(' ');
 }
 $('meta').textContent = '数据采集日 '+report.report_date+' · 数据采集完成于 '+(typeof beijingTimestamp==='function'?beijingTimestamp(report.generated_at):new Date(report.generated_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}))+'（北京时间）';
 $('footer-date').textContent = '数据日期 '+report.report_date;

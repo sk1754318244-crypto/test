@@ -20,6 +20,7 @@
     "auto": "node --env-file-if-exists=.env.local src/automation.ts",
     "auto:rankings": "node --env-file-if-exists=.env.local src/automation.ts --rankings-only",
     "auto:fast": "node --env-file-if-exists=.env.local src/automation.ts --skip-categories",
+    "auto:resume-categories": "node --env-file-if-exists=.env.local src/automation.ts --resume-categories",
     "auto:check": "node --env-file-if-exists=.env.local src/automation.ts check",
     "auto:status": "node src/automation.ts status",
     "sync:local": "node src/refresh-report.ts",

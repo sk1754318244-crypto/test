@@ -26,12 +26,17 @@ export function automationCompletion(publish:boolean,partial:boolean,referenceOn
 }
 
 // 旧快照可以保留，但不能把它计作本次采集成功。
-export function freshSnapshots(reports:unknown[],markets:string[],startedAt:string){
+export function freshSnapshots(reports:unknown[],markets:string[],startedAt:string,options:{acceptCategoryResume?:boolean}={}){
   const started=Date.parse(startedAt);
   if(!Number.isFinite(started))throw new Error('任务开始时间无效。');
   return markets.filter(market=>{
-    const report=reports.find(r=>(r as {market?:string})?.market===market) as {generated_at?:string}|undefined;
-    try{assertMarketSnapshot(report,market);return Date.parse(report!.generated_at || '')>=started;}catch{return false;}
+    const report=reports.find(r=>(r as {market?:string})?.market===market) as {generated_at?:string;categories_updated_at?:string;daily_summary?:{generated_at?:string}}|undefined;
+    try{
+      assertMarketSnapshot(report,market);
+      if(Date.parse(report!.generated_at || '')>=started)return true;
+      if(!options.acceptCategoryResume)return false;
+      return Date.parse(report!.categories_updated_at || '')>=started || Date.parse(report!.daily_summary?.generated_at || '')>=started;
+    }catch{return false;}
   });
 }
 

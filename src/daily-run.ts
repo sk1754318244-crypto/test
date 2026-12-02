@@ -31,12 +31,17 @@ export async function shouldSkipReferenceChecks(args:string[],root=rankingsRoot,
  }catch{return false;}
 }
 
+export function resolveRunMarkets(args:string[],config:{markets?:string[]}){
+ const detailsMode=args.includes('--details-only')||args.includes('--resume-details');
+ const selected=args.some(a=>a==='--market'||a.startsWith('--market='));
+ return selected?[marketFromArgs(args)]:detailsMode?['SG']:(config.markets||['SG']).map((code:string)=>marketInfo(code).code);
+}
+
 async function main(){
  const root=new URL('../',import.meta.url),args=process.argv.slice(2),config=JSON.parse(await readFile(new URL('ranking.config.json',root),'utf8'));
  const rankingsOnly=args.includes('--rankings-only');
  if(rankingsOnly&&args.some(arg=>arg==='--resume-categories'||arg==='--resume-details'||arg==='--details-only'))throw new Error('仅采总榜模式不能与补采模式一起使用。');
- const selected=args.some(a=>a==='--market'||a.startsWith('--market='))||args.some(a=>a.startsWith('--resume')||a==='--details-only');
- const markets=selected?[marketFromArgs(args)]:(config.markets||['SG']).map((code:string)=>marketInfo(code).code);
+ const markets=resolveRunMarkets(args,config);
  const concurrency=config.collectionConcurrency??5;
  if(!Number.isInteger(concurrency)||concurrency<1||concurrency>5||new Set(markets).size!==markets.length||config.dataSource!=='seller_center_only')throw new Error('并行采集仅支持五国固定标签、卖家中心来源及 1–5 的并行数。');
  await mkdir(rankingsRoot,{recursive:true});
@@ -62,12 +67,24 @@ async function main(){
    if(marketReferenceCode!==0)console.warn('全市场 GMV 资料未完成新核验，将保留原报告基准并显示状态。');
    referenceCode=await run('src/pricing-refresh.ts');
   }
-  const nextArgs=args.filter((a,i)=>a!=='--market'&&!a.startsWith('--market=')&&args[i-1]!=='--market'&&!['--no-enrichment','--defer-ai','--rankings-only','--skip-reference','--publish'].includes(a));
+  const nextArgs=args.filter((a,i)=>a!=='--market'&&!a.startsWith('--market=')&&args[i-1]!=='--market'&&!['--no-enrichment','--defer-ai','--rankings-only','--skip-reference','--publish','--force-categories'].includes(a));
   if(rankingsOnly)nextArgs.push('--skip-categories');
   let statusWrites=Promise.resolve();
   let startedMarkets=0;
+  const skippedResumeMarkets=new Set<string>();
   const states=await dailyPipeline(markets,{
    collect:async market=>{
+    if(args.includes('--resume-categories')&&!args.includes('--force-categories')){
+     try{
+      const existing=JSON.parse(await readFile(new URL('latest.json',marketOutput(market)),'utf8'));
+      if(existing?.report_date===beijingDay()&&!existing.failure&&existing.coverage?.official_boards_complete&&existing.coverage?.categories_complete){
+       assertMarketSnapshot(existing,market);
+       skippedResumeMarkets.add(market);
+       console.log('['+market+'] 今日总榜与全部类目已完整，跳过重复续采。');
+       return {code:existing.status==='complete'?0:2,sourceGeneratedAt:existing.generated_at};
+      }
+     }catch{}
+    }
     if(concurrency===1&&startedMarkets++>0){console.log('['+market+'] 串行错峰等待 5 秒后再切换下一国家采集，降低风控概率。');await delay(5000);}
     const began=new Date().toISOString(),parameters=[...nextArgs,'--defer-ai','--market='+market];
     let code=await run('src/daily.ts',parameters,market);
@@ -86,10 +103,13 @@ async function main(){
     return {code,error,sourceGeneratedAt:freshSnapshots([report],[market],began).length?report.generated_at:undefined};
    },
    ...(!rankingsOnly?{summarize:async(market:string,source:string)=>{
+    if(skippedResumeMarkets.has(market)){
+     try{const r=JSON.parse(await readFile(new URL('latest.json',marketOutput(market)),'utf8'));if(r?.daily_summary?.status==='ok'&&r.daily_summary.source_generated_at===source)return 0;}catch{}
+    }
     console.log('['+market+'] 进入本机 DeepSeek 单一总结队列。');
     return run('src/dashboard.ts',['--market='+market,'--force-ai','--expected-source='+source],market);
    }}:{}),
-   ...(!rankingsOnly&&!args.includes('--no-enrichment')?{enrich:async(market:string,source:string)=>run('src/product-enrichment.ts',['--daily','--from-snapshot','--market='+market,'--expected-source='+source],market)}:{}),
+   ...(!rankingsOnly&&!args.includes('--no-enrichment')?{enrich:async(market:string,source:string)=>skippedResumeMarkets.has(market)?0:run('src/product-enrichment.ts',['--daily','--from-snapshot','--market='+market,'--expected-source='+source],market)}:{}),
    progress:states=>{const snapshot={started_at:started,updated_at:new Date().toISOString(),pid:process.pid,concurrency,log_directory:fileURLToPath(logDir),markets:states};statusWrites=statusWrites.then(()=>atomicJson(new URL('parallel-status.json',rankingsRoot),snapshot));}
   },concurrency);
   await statusWrites;

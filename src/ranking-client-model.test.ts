@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Script } from 'node:vm';
-import { filterAndSortProducts, parseMetricLowerBound } from './ranking-client-model.ts';
+import { filterAndSortProducts, freshnessMessages, parseMetricLowerBound } from './ranking-client-model.ts';
 import { dashboardResources, versionedReportPage } from './ranking-report.ts';
 
 test('多币种与区间指标下界解析兼容新加坡/马来/越南点号千分位/泰铢/比索及百分比', () => {
@@ -53,4 +53,21 @@ test('前端打包脚本可解析，包含榜单排序/筛选/卡片控件且静
   for (const id of ['filter-category', 'filter-rating', 'filter-ctr', 'filter-sort', 'product-cards', 'pricing-product-ref']) {
     assert.ok(html.includes(id), `missing element id ${id}`);
   }
+});
+
+test('顶部提示仅在官方总榜缺失或真实报错时触发，主动跳过类目且日报正常时不误报缺失字段', () => {
+  const base = {
+    report_date: '2026-12-02',
+    generated_at: '2026-12-02T00:05:00Z',
+    status: 'partial',
+    failure: null,
+    category_error: null,
+    coverage: { official_boards_complete: true, categories_complete: false, cumulative_sales_applicable: false, cumulative_sales_complete: null },
+    dashboard: { latest_attempt: { failed: false, report_date: '2026-12-02', generated_at: '2026-12-02T00:05:00Z' } },
+  };
+  assert.deepEqual(freshnessMessages(base, '2026-12-02'), []);
+  assert.deepEqual(freshnessMessages({ ...base, category_error: '模拟类目超时' }, '2026-12-02'), ['本份报告有缺失字段，请查看底部采集质量。']);
+  assert.deepEqual(freshnessMessages({ ...base, coverage: { official_boards_complete: false } }, '2026-12-02'), ['本份报告有缺失字段，请查看底部采集质量。']);
+  assert.deepEqual(freshnessMessages({ ...base, coverage: { official_boards_complete: true, cumulative_sales_applicable: true, cumulative_sales_complete: false } }, '2026-12-02'), ['本份报告有缺失字段，请查看底部采集质量。']);
+  assert.deepEqual(freshnessMessages(base, '2026-12-03'), ['当前展示 2026-12-02 的有效快照，尚非今日数据。']);
 });

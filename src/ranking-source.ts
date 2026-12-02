@@ -21,12 +21,67 @@ const tablePath='/api/v1/pop/product_growth/top_selling/product/overall';
 function isTableUrl(url:string){try{return new URL(url).pathname===tablePath;}catch{return false;}}
 const tableLoads=new WeakMap<Page,Set<unknown>>();
 const tableRevisions=new WeakMap<Page,number>();
+const tablePayloadIds=new WeakMap<Page,Map<string,string|null>>();
+function normIdentityPart(value:string){return value.trim().replaceAll(/\s+/g,' ').toLowerCase();}
+export function parseLargeIdJson(raw:string):unknown{
+  const safe=raw.replace(/(["']?(?:product_id|productId|item_id|itemId|spu_id|spuId|goods_id)["']?\s*:\s*)(\d{15,})\b/g,'$1"$2"');
+  return JSON.parse(safe);
+}
+export function extractSellerTableProductIds(payload:unknown):Map<string,string>{
+  const resolved=new Map<string,string|null>();
+  const nameUnique=new Map<string,string|null>();
+  const remember=(map:Map<string,string|null>,key:string,id:string)=>{
+    if(!key)return;
+    const prev=map.get(key);
+    if(prev===undefined)map.set(key,id);
+    else if(prev!==id)map.set(key,null);
+  };
+  const visit=(node:unknown,depth=0)=>{
+    if(!node||typeof node!=='object'||depth>6)return;
+    if(Array.isArray(node)){for(const item of node)visit(item,depth+1);return;}
+    const record=node as Record<string,unknown>;
+    const rawId=record.product_id??record.productId??record.item_id??record.itemId??record.spu_id??record.spuId??record.goods_id;
+    const idStr=typeof rawId==='string'||typeof rawId==='number'?String(rawId).trim():'';
+    const nestedProduct=record.product&&typeof record.product==='object'?record.product as Record<string,unknown>:null;
+    const rawName=record.name??record.title??record.product_name??record.productName??record.item_name??record.itemName??nestedProduct?.name??nestedProduct?.title;
+    const rawShop=record.shop_name??record.shopName??record.seller_name??record.sellerName??(typeof record.shop==='string'?record.shop:(record.shop as Record<string,unknown>|undefined)?.name);
+    if(/^\d{10,}$/.test(idStr)&&typeof rawName==='string'&&rawName.trim()){
+      const name=normIdentityPart(rawName);
+      remember(nameUnique,name,idStr);
+      if(typeof rawShop==='string'&&rawShop.trim()){
+        remember(resolved,`${name}\0${normIdentityPart(rawShop)}`,idStr);
+      }
+    }
+    for(const value of Object.values(record))visit(value,depth+1);
+  };
+  visit(payload);
+  const final=new Map<string,string>();
+  for(const [k,v] of resolved)if(v)final.set(k,v);
+  for(const [k,v] of nameUnique)if(v)final.set(`name:${k}`,v);
+  return final;
+}
 function watchTable(page:Page){
   let pending=tableLoads.get(page);if(pending)return pending;
   pending=new Set();tableLoads.set(page,pending);
+  const ids=new Map<string,string|null>();
+  tablePayloadIds.set(page,ids);
   page.on('request',request=>{if(isTableUrl(request.url())){pending!.add(request);tableRevisions.set(page,(tableRevisions.get(page)||0)+1);}});
   page.on('requestfinished',request=>pending!.delete(request));
   page.on('requestfailed',request=>pending!.delete(request));
+  page.on('response',response=>{
+    if(!isTableUrl(response.url())||!response.ok()||typeof (response as {text?:unknown}).text!=='function')return;
+    const task=Promise.resolve().then(async()=>{
+      const raw=await response.text();
+      if(!raw)return;
+      const found=extractSellerTableProductIds(parseLargeIdJson(raw));
+      for(const [k,v] of found){
+        const prev=ids.get(k);
+        if(prev===undefined)ids.set(k,v);
+        else if(prev!==v)ids.set(k,null);
+      }
+    }).catch(()=>{}).finally(()=>{pending!.delete(task);});
+    pending!.add(task);
+  });
   return pending;
 }
 async function clickControl(control:Locator){
@@ -412,6 +467,22 @@ export class OfficialRankSource {
     return urls.map(safeImageUrl);
   }
 
+  async rowProductIds():Promise<(string|null)[]> {
+    try {
+      const locator=this.page.locator('tbody tr') as Locator&{evaluateAll?:Function};
+      if(typeof locator.evaluateAll!=='function')return [];
+      const ids=await locator.evaluateAll((rows:Element[])=>rows.filter(row=>row.querySelectorAll('td').length===8).map(row=>{
+        const candidates=[row.getAttribute('data-row-key'),row.getAttribute('data-product-id')];
+        for(const anchor of Array.from(row.querySelectorAll('a[href]'))){
+          const match=anchor.getAttribute('href')?.match(/\/product\/(\d{10,})/);
+          if(match)candidates.push(match[1]!);
+        }
+        return candidates.find(v=>typeof v==='string'&&/^\d{10,}$/.test(v.trim()))?.trim()||null;
+      }));
+      return ids;
+    }catch{return [];}
+  }
+
   async collect(limit: number, withQr: boolean, onPage?: (pageNumber: number, count: number) => void, knownLinks = new Map<string, {id: string; url: string}>(), options?: { skipImages?: boolean }) {
     await this.firstPage();
     const products: RankedProduct[] = [];
@@ -421,6 +492,8 @@ export class OfficialRankSource {
     for (let pageNumber = 1; pageNumber <= 100 && products.length < limit; pageNumber++) {
       const cells = await this.ready();
       const images = options?.skipImages ? [] : await this.rowImages();
+      const domIds = options?.skipImages ? [] : await this.rowProductIds();
+      const payloadIds = options?.skipImages ? undefined : tablePayloadIds.get(this.page);
       if (!cells.length) break;
       const signature = JSON.stringify(cells);
       if (seenPages.has(signature)) throw new Error("分页内容重复，未发布不完整的排行榜。");
@@ -434,6 +507,11 @@ export class OfficialRankSource {
       for (let index = 0; index < cells.length && products.length < limit; index++) {
         const product = parseRankRow(cells[index]!, offset + index + 1);
         product.image_url=images[index] || null;
+        if (payloadIds || domIds[index]) {
+          const nsKey = `${normIdentityPart(product.name)}\0${normIdentityPart(product.shop)}`;
+          const silentId = payloadIds?.get(nsKey) || payloadIds?.get(`name:${normIdentityPart(product.name)}`) || domIds[index] || null;
+          if (silentId) product.product_id = silentId;
+        }
         if (withQr) {
           try {
             const link = knownLinks.get(product.key) || (qrAvailable ? await this.qr(index) : null);
@@ -487,7 +565,7 @@ export class OfficialRankSource {
     try {
       for (const [index, category] of categories.entries()) {
         if(progress?.completed.has(category.id))continue;
-        if (board.products.every(p => matches.has(p.key))) {
+        if (board.products.every(p => p.category || matches.has(p.key))) {
           const remainingCategories = categories.length - index;
           if (remainingCategories > 0) console.log(`近 ${board.period_days} 天已全部匹配完 ${board.products.length} 件上榜商品，跳过余下 ${remainingCategories} 个类目筛选。`);
           break;
@@ -521,7 +599,8 @@ export class OfficialRankSource {
       for (const p of board.products) {
         const names = matches.get(p.key);
         if (names && names.size > 1) multiMatched++;
-        p.category = names?.size ? [...names][0]! : null;
+        if (names?.size) p.category = [...names][0]!;
+        else p.category ??= null;
       }
       if (multiMatched) console.log(`近 ${board.period_days} 天有 ${multiMatched} 件商品命中多个筛选类目，已按首个官方类目归入。`);
       await this.category(null);

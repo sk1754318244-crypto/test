@@ -15,6 +15,7 @@ import type { RefreshState } from "./refresh-state.ts";
 import { saveLatestReport, saveRefreshReport } from "./refresh-report.ts";
 import { shouldCollectDetails } from "./seller-scope.ts";
 import { categoryCheckpoint } from "./category-checkpoint.ts";
+import { applyCachedCategories, loadCategoryCache, recordClassifiedBoards, saveCategoryCache } from "./category-cache.ts";
 
 const root = new URL("../", import.meta.url);
 const market=marketFromArgs(),info=marketInfo(market),output=marketOutput(market),rankSourceUrl=marketSource(market);
@@ -204,6 +205,9 @@ try {
       boards.push(board);
       await writeFile(new URL(`official-${days}d.json`, runDir), JSON.stringify(board, null, 2), "utf8");
     }
+    const categoryCache = !detailsOnly ? await loadCategoryCache(output, market) : null;
+    const cacheSummary = categoryCache ? applyCachedCategories(boards, categoryCache) : null;
+    if (cacheSummary?.reused) console.log(`跨日类目缓存命中 ${cacheSummary.reused} 条（已归类 ${cacheSummary.classified}/${cacheSummary.total} 条）。`);
     const readCategories = !detailsOnly && config.collectCategories && !process.argv.includes("--skip-categories");
     sourceGeneratedAt ??= new Date().toISOString();
     if (sellerOnly) {
@@ -215,30 +219,52 @@ try {
       }
     }
     if (readCategories) {
-      try {
-        await refreshPhase("collecting","核对上榜商品的官方类目",{source_generated_at:sourceGeneratedAt});
-        if (resumeCategories) { await source.resetCategory(); await source.pageSize(); }
-        const categories = await source.categories();
-        for (const [index, board] of boards.entries()) {
-          const dates = await source.range(board.period_days);
-          if (dates.start!==board.start_date || dates.end!==board.end_date) throw new Error("源站统计窗口已变化，请重新采集总榜。");
-          const classified = structuredClone(board);
-          const checkpoint=await categoryCheckpoint(output,market,sourceGeneratedAt,board,categories,resumeCategories);
-          if(checkpoint.completed.size)console.log(`近 ${board.period_days} 天复用 ${checkpoint.completed.size} 个已核对的类目，继续余下类目。`);
-          await source.classify(classified, categories,checkpoint.matches,checkpoint);
-          if (!classified.products.some(p=>p.category)) throw new Error(`近 ${board.period_days} 天未识别任何官方类目。`);
-          boards[index] = classified;
-          categoriesUpdatedAt = new Date().toISOString();
+      const needsLiveCategories = boards.some(b => b.products.some(p => !p.category));
+      if (!needsLiveCategories) {
+        categoriesUpdatedAt = new Date().toISOString();
+        console.log("7/30 天上榜商品已全部命中跨日类目缓存，免扫类目筛选。");
+      } else {
+        try {
+          await refreshPhase("collecting","核对未归类或新增商品的官方类目",{source_generated_at:sourceGeneratedAt});
+          if (resumeCategories) { await source.resetCategory(); await source.pageSize(); }
+          const categories = await source.categories();
+          for (const [index, board] of boards.entries()) {
+            if (board.products.every(p => p.category)) {
+              categoriesUpdatedAt ??= new Date().toISOString();
+              continue;
+            }
+            const dates = await source.range(board.period_days);
+            if (dates.start!==board.start_date || dates.end!==board.end_date) throw new Error("源站统计窗口已变化，请重新采集总榜。");
+            const classified = structuredClone(board);
+            const checkpoint=await categoryCheckpoint(output,market,sourceGeneratedAt,board,categories,resumeCategories);
+            if(checkpoint.completed.size)console.log(`近 ${board.period_days} 天复用 ${checkpoint.completed.size} 个已核对的类目，继续余下类目。`);
+            await source.classify(classified, categories,checkpoint.matches,checkpoint);
+            if (!classified.products.some(p=>p.category)) throw new Error(`近 ${board.period_days} 天未识别任何官方类目。`);
+            boards[index] = classified;
+            categoriesUpdatedAt = new Date().toISOString();
+          }
+        } catch (error) {
+          if (!sellerOnly) throw error;
+          categoryError = (error instanceof Error ? error.message : String(error)).split("\n")[0]!.slice(0,300);
+          warnings.push("类目核对未完成："+categoryError);
+          console.warn(warnings.at(-1));
         }
-      } catch (error) {
-        if (!sellerOnly) throw error;
-        categoryError = (error instanceof Error ? error.message : String(error)).split("\n")[0]!.slice(0,300);
-        warnings.push("类目核对未完成："+categoryError);
-        console.warn(warnings.at(-1));
       }
-    } else if (!detailsOnly) warnings.push("本次未采集类别信息。");
+      if (categoryCache && recordClassifiedBoards(categoryCache, boards) > 0) {
+        await saveCategoryCache(output, categoryCache);
+      }
+    } else if (!detailsOnly) {
+      if (boards.some(b => b.products.some(p => !p.category))) {
+        warnings.push(cacheSummary?.reused ? `已跳过实时类目筛查，跨日缓存已回填 ${cacheSummary.classified}/${cacheSummary.total} 条类目，余 ${cacheSummary.total - cacheSummary.classified} 条待按需续采。` : "本次未采集类别信息。");
+      } else if (cacheSummary?.reused) {
+        categoriesUpdatedAt ??= new Date().toISOString();
+      }
+    }
     const candidates = new Map(boards.flatMap(board => board.products).filter(p => p.product_id).map(p => [p.product_id!, p]));
-    if (boards.some(b => b.products.some(p => !p.product_id))) warnings.push(sellerOnly?"部分条目缺少稳定商品标识，历史排名匹配可能不完整。":"部分商品二维码未能解析，无法跟踪这些商品的累计销量。");
+    if (boards.some(b => b.products.some(p => !p.product_id))) {
+      if (!sellerOnly) warnings.push("部分商品二维码未能解析，无法跟踪这些商品的累计销量。");
+      else if (boards.some(b => b.products.some(p => p.product_id))) warnings.push("部分条目缺少数字商品 ID，历史排名对比已结合标题+店铺+价格哈希补充匹配。");
+    }
     if (shouldCollectDetails(config,process.argv.includes("--skip-details"))) {
       await refreshPhase("collecting","读取本次候选商品的累计已售量");
       console.log(`候选商品 ${candidates.size} 件；复用本日有效观测 ${[...candidates.keys()].filter(id => savedSales.has(id)).length} 件。`);

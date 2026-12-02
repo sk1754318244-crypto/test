@@ -7,7 +7,7 @@ import { quoteFreight } from "./freight-model.ts";
 import {MARKETS,marketInfo,marketPage,marketNavigationUrl} from './markets.ts';
 import {needsPublishedReload,beijingTimestamp} from './publication-model.ts';
 import {marketGMVEstimate} from './market-gmv.ts';
-import {filterAndSortProducts} from './ranking-client-model.ts';
+import {filterAndSortProducts,freshnessMessages} from './ranking-client-model.ts';
 
 // 远擎设计系统：浅紫底 #F4F3FC、白色内容区、深紫 #443EAA、浅紫 #9391D9、文字 #2E2E40。
 // 苹方/Noto Sans SC，正文14px、标题26/18px；外边距32px、面板内边距24px、面板圆角24px、控件圆角10px。
@@ -20,7 +20,7 @@ export function pricingPayload(reference?:unknown) {
 }
 export function dashboardResources() {
   const css=["dashboard.css","pricing.css"].map(file=>readFileSync(new URL(file,import.meta.url),"utf8")).join("\n");
-  const helpers=[needsPublishedReload,beijingTimestamp,marketNavigationUrl,treemap,calculatePricing,quoteFreight,migratePricingDiscount,migratePricingTemplate,filterAndSortProducts];
+  const helpers=[needsPublishedReload,beijingTimestamp,marketNavigationUrl,treemap,calculatePricing,quoteFreight,migratePricingDiscount,migratePricingTemplate,filterAndSortProducts,freshnessMessages];
   const client=["product-tooltip.js","product-modal.js","dashboard-client.js","pricing-client.js"].map(file=>readFileSync(new URL(file,import.meta.url),"utf8")).join("\n");
   return {css,script:helpers.map(fn=>`const ${fn.name}=${fn.toString()};`).join("\n")+"\n"+client};
 }

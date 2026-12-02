@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { categoryRanking, numericRange, observedDelta, offsetDate, parseQuantity, parseRankRow, rankByObservedDelta, latestValidObservations } from "./ranking-model.ts";
-import { OfficialRankSource, productLinkFromQr } from "./ranking-source.ts";
+import { OfficialRankSource, extractSellerTableProductIds, parseLargeIdJson, productLinkFromQr } from "./ranking-source.ts";
+import { EventEmitter } from "node:events";
 import type { Page } from "playwright";
 import { isExpectedSingaporeProduct } from "./product-page.ts";
 
@@ -110,4 +111,42 @@ test("本日续读保留成功数据；后续失败和其他日期的值不能�
   const result = latestValidObservations([good, { ...good, status: "error", observed_at: "2026-10-31T02:00:00Z", count: null }, { ...good, product_id: "2", observed_at: "2026-10-30T01:00:00Z" }, { ...good, observed_at: "bad date" }], "2026-10-31");
   assert.equal(result.size, 1);
   assert.equal(result.get("1")?.count, 435);
+});
+
+test("卖家中心底层表格 JSON 无感提取保留 19 位精度且冲突同名不强配，collect 无二维码也能补全 product_id", async () => {
+  const rawJson = `{"code":0,"data":{"products":[
+    {"product_id":1729403819283746123,"product_name":"Vitamin Serum","shop_name":"Glow Shop"},
+    {"item_id":"1729555555555555555","title":"Duplicate Item","seller_name":"Shop X"},
+    {"item_id":"1729666666666666666","title":"Duplicate Item","seller_name":"Shop Y"}
+  ]}}`;
+  const parsed = parseLargeIdJson(rawJson);
+  const extracted = extractSellerTableProductIds(parsed);
+  assert.equal(extracted.get("vitamin serum\0glow shop"), "1729403819283746123");
+  assert.equal(extracted.get("name:vitamin serum"), "1729403819283746123");
+  assert.equal(extracted.get("duplicate item\0shop x"), "1729555555555555555");
+  assert.equal(extracted.get("name:duplicate item"), undefined);
+
+  const events = new EventEmitter();
+  const page = Object.assign(events, {
+    locator: (sel: string) => sel === ".rank-arco-pagination-total-text"
+      ? { innerText: async () => "1 - 2 / 2" }
+      : { evaluateAll: async () => [null, "1729999999999000002"], count: async () => 0, getAttribute: async () => "" },
+  }) as unknown as Page;
+  const source = new OfficialRankSource(page);
+  source.firstPage = async () => {};
+  source.rowImages = async () => [null, null];
+  source.ready = async () => [
+    ["1", "Vitamin Serum\n价格范围: S$15", "$100", "10", "2%", "Glow Shop", "0", ""],
+    ["2", "DOM Row Item\n价格范围: S$25", "$200", "20", "3%", "Dom Shop", "0", ""],
+  ];
+  events.emit("response", {
+    url: () => "https://seller.tiktokshopglobalselling.com/api/v1/pop/product_growth/top_selling/product/overall",
+    ok: () => true,
+    text: async () => rawJson,
+  });
+  await new Promise(r => setImmediate(r));
+  const res = await source.collect(2, false);
+  assert.equal(res.products[0]!.product_id, "1729403819283746123");
+  assert.equal(res.products[0]!.product_url, null);
+  assert.equal(res.products[1]!.product_id, "1729999999999000002");
 });

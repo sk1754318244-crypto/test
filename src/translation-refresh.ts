@@ -51,6 +51,19 @@ async function waitForCollector(){
  }
  throw new Error('采集任务仍在运行，译名队列稍后重试，不抢占每日 AI 总结。');
 }
+async function withDeferredReportLock<T>(code:string,fn:()=>Promise<T>):Promise<T>{
+ for(let attempt=0;;attempt++){
+  await waitForCollector();
+  try{
+   const lock=await acquireReportLocks([code]);
+   try{return await fn();}finally{await lock.close();}
+  }catch(error){
+   const message=error instanceof Error?error.message:'';
+   if(attempt<12&&/仍在运行|正在变化/.test(message)){await delay(5000);continue;}
+   throw error;
+  }
+ }
+}
 async function main(){
  await mkdir(rankingsRoot,{recursive:true});const lockPath=new URL('.translation-refresh.lock',rankingsRoot);
  let lock;try{lock=await acquireRunLock(lockPath);}catch(error){if(/仍在运行/.test((error as Error).message)){console.log('已有后台补译队列，沿用现有任务。');return;}throw error;}
@@ -71,8 +84,7 @@ async function main(){
     if(!needsImages)continue;
     await status({phase:'images',market:m.code});
     await runProjectTask('src/product-enrichment.ts',['--images-only','--from-snapshot','--cache-only','--market='+m.code,'--budget-ms=45000']).done;
-    const reportLock=await acquireReportLocks([m.code]);
-    try{
+    await withDeferredReportLock(m.code,async()=>{
      const latest=JSON.parse(await readFile(new URL('latest.json',output),'utf8'));
      assertMarketSnapshot(latest,m.code);
      const updated=await attachProductDetails(latest);
@@ -80,7 +92,7 @@ async function main(){
       await saveLatestReport(output,updated);
       imagesGained++;
      }
-    }finally{await reportLock.close();}
+    });
    }
    if(imagesGained>0&&canPublish){
     await waitForCollector();
@@ -146,13 +158,11 @@ async function main(){
    await status({completed:result.completed,total:result.total,remaining:result.remaining.length,cooling_down:coolingNow});
   }finally{await cacheLock.close();await unlink(cacheLockPath);}
   await waitForCollector();await status({phase:'applying'});
-  for(const m of MARKETS){const reportLock=await acquireReportLocks([m.code]);
-   try{
+  for(const m of MARKETS){await withDeferredReportLock(m.code,async()=>{
     const output=marketOutput(m.code),report=JSON.parse(await readFile(new URL('latest.json',output),'utf8'));
     assertMarketSnapshot(report,m.code);
     await saveLatestReport(output,await attachProductDetails(report));
-   }
-   finally{await reportLock.close();}
+   });
   }
   let publishCode=0;
   if(canPublish&&gained>0){

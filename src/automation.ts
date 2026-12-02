@@ -24,10 +24,12 @@ const wrangler=join(root,'node_modules/wrangler/bin/wrangler.js');
 const command=args[0]==='status'?'status':args[0]==='check'?'check':'run';
 const publish=args.includes('--local-only')?false:config.publish===true;
 const rankingsOnly=args.includes('--rankings-only');
+const resumeCategories=args.includes('--resume-categories');
+const resumeToday=args.includes('--resume-today');
 const skipCategories=rankingsOnly||args.includes('--skip-categories');
 const selected=args.some(a=>a==='--market'||a.startsWith('--market='));
 const markets=selected?[marketFromArgs(args)]:MARKETS.filter(m=>(ranking.markets||['SG']).includes(m.code)).map(m=>m.code);
-const allowed=['--local-only','--publish-only','--no-enrichment','--rankings-only','--skip-categories','--market'];
+const allowed=['--local-only','--publish-only','--no-enrichment','--rankings-only','--skip-categories','--resume-categories','--resume-today','--force-categories','--market'];
 for(let i=command==='run'?0:1;i<args.length;i++){
   if(args[i]==='--market'){i++;continue;}
   if(!allowed.includes(args[i]!)&&!args[i]!.startsWith('--market='))throw new Error('不支持的选项：'+args[i]);
@@ -35,6 +37,8 @@ for(let i=command==='run'?0:1;i<args.length;i++){
 if(!markets.length)throw new Error('未配置采集国家。');
 if(rankingsOnly&&args.includes('--publish-only'))throw new Error('仅采总榜模式不能与仅发布模式一起使用。');
 if(args.includes('--skip-categories')&&args.includes('--publish-only'))throw new Error('跳过类目模式不能与仅发布模式一起使用。');
+if(resumeCategories&&(rankingsOnly||args.includes('--skip-categories')||args.includes('--publish-only')))throw new Error('类目续采模式不能与跳过类目或仅发布模式一起使用。');
+if(resumeToday&&(args.includes('--publish-only')||resumeCategories))throw new Error('--resume-today 不能与仅发布或 --resume-categories 同时使用。');
 if(!/^[a-z0-9-]+$/.test(config.projectName)||!/^[a-f0-9]{32}$/.test(config.accountId)||config.branch!=='main')throw new Error('自动发布目标配置无效，请核对 automation.config.json。');
 
 async function reports(){return await Promise.all(MARKETS.map(async m=>{try{return JSON.parse(await readFile(new URL('latest.json',marketOutput(m.code)),'utf8'));}catch{return {market:m.code};}}));}
@@ -152,12 +156,14 @@ if(command==='check'){
     await preflight(!args.includes('--publish-only'));
     let partial=false;
     if(!args.includes('--publish-only')){
-      await update({phase:'collecting',step:rankingsOnly?'正在采集近7天和30天总榜；类目和日报可后补。':skipCategories?'正在仅采集近7天和30天总榜并生成 AI 日报（跳过类目以降低风控）。':'Playwright 正在自动采集；各国进度见 npm run auto:status 和日志。'});
+      await update({phase:'collecting',step:rankingsOnly?'正在采集近7天和30天总榜；类目和日报可后补。':resumeCategories?'正在复用今日已采总榜并批量续采缺失类目与 AI 日报…':skipCategories?'正在仅采集近7天和30天总榜并生成 AI 日报（跳过实时类目并自动回填缓存）。':'Playwright 正在自动采集；各国进度见 npm run auto:status 和日志。'});
       const options=selected?['--market='+markets[0]]:[];if(args.includes('--no-enrichment'))options.push('--no-enrichment');
       if(rankingsOnly)options.push('--rankings-only');
+      else if(resumeCategories){options.push('--resume-categories');if(args.includes('--force-categories'))options.push('--force-categories');}
+      else if(resumeToday)options.push('--resume-today');
       else if(skipCategories)options.push('--skip-categories');
       const result=await run('src/daily-run.ts',options);
-      const fresh=freshSnapshots(await reports(),markets,started),decision=publicationDecision(result.code,fresh,markets,publish);partial=decision.partial;
+      const fresh=freshSnapshots(await reports(),markets,started,{acceptCategoryResume:resumeCategories}),decision=publicationDecision(result.code,fresh,markets,publish);partial=decision.partial;
       await update({collection_exit_code:result.code,fresh_markets:fresh,step:decision.reason+(publish?' 正在准备网站发布，尚未完成上传。':' 仅保存本机数据。')});
       console.log('本轮取得新榜单：'+(fresh.join('、')||'无')+'。');
       const missing=markets.filter(m=>!fresh.includes(m));
@@ -185,6 +191,7 @@ if(command==='check'){
       await atomicJson(new URL('publication-status.json',rankingsRoot),{deployed_at:new Date().toISOString(),deployment_url:url,snapshots});
       await update({deployment_url:url});
       }finally{await publicationLock.close();}
+      await run('src/refresh-report.ts');
     }
     const completion=automationCompletion(publish,partial,state.reference_only===true,'https://'+config.projectName+'.pages.dev/');
     await update({phase:partial?'partial':'complete',step:completion+(rankingsOnly&&!state.reference_only?' 近7天和30天总榜已保存，类目与日报待补。':skipCategories&&!rankingsOnly&&!state.reference_only?'（已跳过类目核对，总榜与 AI 日报已处理）。':''),completed_at:new Date().toISOString()});

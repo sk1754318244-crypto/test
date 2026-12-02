@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {freshSnapshots,publicationDecision,deploymentUrl,shouldRetryCollection,websiteDataStatus,automationCompletion,classifyWranglerCheckError} from './automation-model.ts';
 import {publicationManifest} from './publication-model.ts';
 import {MARKETS,marketSource} from './markets.ts';
-import {shouldSkipReferenceChecks} from './daily-run.ts';
+import {shouldSkipReferenceChecks,resolveRunMarkets} from './daily-run.ts';
 import {fxCurrencies} from './pricing-reference.ts';
 import {parseScheduleInstallOptions} from './schedule.ts';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
@@ -100,4 +100,22 @@ test('parseScheduleInstallOptions 解析时间与总榜优先模式并校验互�
  assert.match(parsed.modeLabel,/--skip-categories/);
  assert.throws(()=>parseScheduleInstallOptions(['node','src/schedule.ts','install','--rankings-only','--skip-categories']),/不能同时指定/);
  assert.throws(()=>parseScheduleInstallOptions(['node','src/schedule.ts','install','--time=25:00']),/--time=HH:MM/);
+});
+
+test('freshSnapshots 在 --resume-categories 模式下认可本轮新续采的类目和 AI 时间戳',()=>{
+ const sg=snapshot('SG','2026-12-02T00:04:00Z');
+ const started='2026-12-02T01:30:00Z';
+ assert.deepEqual(freshSnapshots([sg],['SG'],started),[]);
+ assert.deepEqual(freshSnapshots([sg],['SG'],started,{acceptCategoryResume:true}),[]);
+ const resumed={...sg,categories_updated_at:'2026-12-02T01:35:00Z'};
+ assert.deepEqual(freshSnapshots([resumed],['SG'],started,{acceptCategoryResume:true}),['SG']);
+ assert.deepEqual(freshSnapshots([resumed],['SG'],started),[]);
+});
+
+test('resolveRunMarkets 支持五国批量续采类目，同时保留详情仅新加坡与单国覆盖',()=>{
+ const cfg={markets:['SG','MY','VN','TH','PH']};
+ assert.deepEqual(resolveRunMarkets(['--resume-categories'],cfg),['SG','MY','VN','TH','PH']);
+ assert.deepEqual(resolveRunMarkets(['--resume-today'],cfg),['SG','MY','VN','TH','PH']);
+ assert.deepEqual(resolveRunMarkets(['--resume-categories','--market=VN'],cfg),['VN']);
+ assert.deepEqual(resolveRunMarkets(['--details-only'],cfg),['SG']);
 });

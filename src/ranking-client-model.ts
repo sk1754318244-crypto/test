@@ -114,3 +114,53 @@ export function filterAndSortProducts<T extends SortableProduct>(products: T[], 
     return (a.rank || 0) - (b.rank || 0);
   });
 }
+
+export type FreshnessReportLike = {
+  report_date: string;
+  generated_at: string;
+  status?: string;
+  failure?: string | null;
+  category_error?: string | null;
+  coverage?: {
+    official_boards_complete?: boolean;
+    cumulative_sales_applicable?: boolean;
+    cumulative_sales_complete?: boolean | null;
+  };
+  dashboard?: {
+    latest_attempt?: {
+      failed?: boolean;
+      report_date?: string;
+      generated_at?: string;
+    } | null;
+  };
+};
+
+/** Compute top freshness/error alerts while keeping intentional category-skip partials in bottom quality notes. */
+export function freshnessMessages(
+  report: FreshnessReportLike,
+  todayDay: string,
+  liveRefreshState: { phase?: string; updated_at?: string; started_at?: string } | null = null,
+  nowMs = Date.now(),
+): string[] {
+  const messages: string[] = [];
+  if (report.report_date !== todayDay) {
+    messages.push(`当前展示 ${report.report_date} 的有效快照，尚非今日数据。`);
+  }
+  const attempt = report.dashboard?.latest_attempt;
+  const newerTaskRunning = Boolean(
+    liveRefreshState &&
+      (liveRefreshState.phase === 'collecting' || liveRefreshState.phase === 'analyzing') &&
+      nowMs - Date.parse(liveRefreshState.updated_at || '') < 2 * 60 * 60 * 1000 &&
+      (liveRefreshState.started_at || '') > (attempt?.generated_at || ''),
+  );
+  if (attempt?.failed && (attempt.generated_at || '') >= report.generated_at && !newerTaskRunning) {
+    messages.push(`${attempt.report_date} 最近一次采集未完成，请检查 SunBrowser 榜单页后重试；已保留上一份有效数据。`);
+  }
+  const incompleteSales = Boolean(
+    report.coverage?.cumulative_sales_applicable && report.coverage?.cumulative_sales_complete === false,
+  );
+  if (!report.coverage?.official_boards_complete || report.failure || report.category_error || incompleteSales) {
+    messages.push('本份报告有缺失字段，请查看底部采集质量。');
+  }
+  return messages;
+}

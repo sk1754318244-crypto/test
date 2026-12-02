@@ -17,7 +17,7 @@ export function sellerOnlyReport(input: RankingReport): RankingReport {
   const warnings:string[]=[];
   if (categoryError) warnings.push("类目核对未完成："+categoryError);
   if (categoryBoards.some(b=>b.unclassified_count>0)) warnings.push("部分上榜商品未能通过卖家中心类别筛选确认归属，保留未归类。");
-  if (boards.some(b=>b.products.some(p=>!p.product_id))) warnings.push("部分条目没有稳定商品标识，历史排名匹配可能不完整。");
+  if (boards.some(b=>b.products.some(p=>!p.product_id)) && boards.some(b=>b.products.some(p=>p.product_id))) warnings.push("部分条目缺少数字商品 ID，历史排名对比已结合标题+店铺+价格哈希补充匹配。");
   const report: RankingReport={schema_version:input.schema_version,market:input.market,report_date:input.report_date,generated_at:input.generated_at,failure:null,source,data_scope:"seller_center_only",boards,category_boards:categoryBoards,
     observations:[],cumulative_board:[],observed_delta_boards:[],daily_summary:undefined,
     status:categoriesComplete?"complete":"partial",warnings,
