@@ -1,12 +1,12 @@
 {
-  "checked_at": "2026-12-02T00:03:53.459Z",
+  "checked_at": "2026-12-03T06:51:36.081Z",
   "fx": {
     "base": "CNY",
     "quote": "SGD",
-    "rate": 0.19307628443998226,
-    "inverse": 5.1793,
-    "rate_date": "2026-12-01",
-    "fetched_at": "2026-12-02T00:03:20.474Z",
+    "rate": 0.19355463079454174,
+    "inverse": 5.1665,
+    "rate_date": "2026-12-03",
+    "fetched_at": "2026-12-03T06:51:03.159Z",
     "source": "中国货币网 · 人民币汇率中间价",
     "source_url": "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/ccpr.json"
   },
@@ -14,60 +14,55 @@
     "SGD": {
       "base": "CNY",
       "quote": "SGD",
-      "rate": 0.19307628443998226,
-      "inverse": 5.1793,
-      "rate_date": "2026-12-01",
-      "fetched_at": "2026-12-02T00:03:20.474Z",
+      "rate": 0.19355463079454174,
+      "inverse": 5.1665,
+      "rate_date": "2026-12-03",
+      "fetched_at": "2026-12-03T06:51:03.159Z",
       "source": "中国货币网 · 人民币汇率中间价",
       "source_url": "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/ccpr.json"
     },
     "MYR": {
       "base": "CNY",
       "quote": "MYR",
-      "rate": 0.61998,
-      "inverse": 1.6129552566211813,
-      "rate_date": "2026-12-01",
-      "fetched_at": "2026-12-01T03:28:19.782Z",
+      "rate": 0.62372,
+      "inverse": 1.6032835246585004,
+      "rate_date": "2026-12-03",
+      "fetched_at": "2026-12-03T06:51:03.173Z",
       "source": "Frankfurter · 多来源参考汇率",
       "source_url": "https://api.frankfurter.dev/v2/rates?base=CNY&quotes=SGD,MYR,VND,THB,PHP"
     },
     "VND": {
       "base": "CNY",
       "quote": "VND",
-      "rate": 3891,
-      "inverse": 0.00025700334104343357,
-      "rate_date": "2026-12-01",
-      "fetched_at": "2026-12-01T03:28:19.782Z",
+      "rate": 3914.21,
+      "inverse": 0.000255479394309452,
+      "rate_date": "2026-12-03",
+      "fetched_at": "2026-12-03T06:51:03.173Z",
       "source": "Frankfurter · 多来源参考汇率",
       "source_url": "https://api.frankfurter.dev/v2/rates?base=CNY&quotes=SGD,MYR,VND,THB,PHP"
     },
     "THB": {
       "base": "CNY",
       "quote": "THB",
-      "rate": 5.0978,
-      "inverse": 0.1961630507277649,
-      "rate_date": "2026-12-01",
-      "fetched_at": "2026-12-01T03:28:19.782Z",
+      "rate": 5.1046,
+      "inverse": 0.19590173568937821,
+      "rate_date": "2026-12-03",
+      "fetched_at": "2026-12-03T06:51:03.174Z",
       "source": "Frankfurter · 多来源参考汇率",
       "source_url": "https://api.frankfurter.dev/v2/rates?base=CNY&quotes=SGD,MYR,VND,THB,PHP"
     },
     "PHP": {
       "base": "CNY",
       "quote": "PHP",
-      "rate": 9.5843,
-      "inverse": 0.10433730162870528,
-      "rate_date": "2026-12-01",
-      "fetched_at": "2026-12-01T03:28:19.782Z",
+      "rate": 9.6017,
+      "inverse": 0.10414822375204391,
+      "rate_date": "2026-12-03",
+      "fetched_at": "2026-12-03T06:51:03.174Z",
       "source": "Frankfurter · 多来源参考汇率",
       "source_url": "https://api.frankfurter.dev/v2/rates?base=CNY&quotes=SGD,MYR,VND,THB,PHP"
     }
   },
-  "fx_errors": {
-    "MYR": "The operation was aborted due to timeout",
-    "VND": "The operation was aborted due to timeout",
-    "THB": "The operation was aborted due to timeout",
-    "PHP": "The operation was aborted due to timeout"
-  },
+  "fx_errors": {},
   "freights": {
     "SG": {
       "market": "SG",
@@ -86,7 +81,7 @@
       "source_file": "reference-sources/tiktok-sea-20261030-fde1f0ddf047.xlsx",
       "sha256": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485",
       "route": "中国大陆直邮 → 新加坡全境",
-      "checked_at": "2026-12-02T00:03:27.235411+00:00",
+      "checked_at": "2026-12-03T06:51:16.372181+00:00",
       "note": "头程对应官方原表跨境物流成本，按实重、每10g进位；不含尾程、关税及其他商家支出，原表注明不含SST。特殊品类、超规品及短期价格测试须核对实际账单。"
     },
     "MY": {
@@ -106,7 +101,7 @@
       "source_file": "reference-sources/tiktok-sea-20261030-fde1f0ddf047.xlsx",
       "sha256": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485",
       "route": "中国大陆直邮 → 马来西亚全境",
-      "checked_at": "2026-12-02T00:03:27.264931+00:00",
+      "checked_at": "2026-12-03T06:51:16.402183+00:00",
       "note": "头程对应官方原表跨境物流成本，按实重、每10g进位；不含尾程、关税及其他商家支出，原表注明不含SST。特殊品类、超规品及短期价格测试须核对实际账单。"
     },
     "VN": {
@@ -126,7 +121,7 @@
       "source_file": "reference-sources/tiktok-sea-20261030-fde1f0ddf047.xlsx",
       "sha256": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485",
       "route": "中国大陆直邮 → 越南全境",
-      "checked_at": "2026-12-02T00:03:27.307701+00:00",
+      "checked_at": "2026-12-03T06:51:16.446202+00:00",
       "note": "头程对应官方原表跨境物流成本，按实重、每10g进位；不含尾程、关税及其他商家支出，原表注明不含SST。特殊品类、超规品及短期价格测试须核对实际账单。"
     },
     "TH": {
@@ -146,7 +141,7 @@
       "source_file": "reference-sources/tiktok-sea-20261030-fde1f0ddf047.xlsx",
       "sha256": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485",
       "route": "中国大陆直邮 → 泰国全境",
-      "checked_at": "2026-12-02T00:03:27.331802+00:00",
+      "checked_at": "2026-12-03T06:51:16.470712+00:00",
       "note": "头程对应官方原表跨境物流成本，按实重、每10g进位；不含尾程、关税及其他商家支出，原表注明不含SST。特殊品类、超规品及短期价格测试须核对实际账单。"
     },
     "PH": {
@@ -166,7 +161,7 @@
       "source_file": "reference-sources/tiktok-sea-20261030-fde1f0ddf047.xlsx",
       "sha256": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485",
       "route": "中国大陆直邮 → 菲律宾全境",
-      "checked_at": "2026-12-02T00:03:27.361803+00:00",
+      "checked_at": "2026-12-03T06:51:16.501045+00:00",
       "note": "头程对应官方原表跨境物流成本，按实重、每10g进位；不含尾程、关税及其他商家支出，原表注明不含SST。特殊品类、超规品及短期价格测试须核对实际账单。"
     }
   },
@@ -252,7 +247,7 @@
     },
     "VN": {
       "market": "VN",
-      "checked_at": "2026-12-02T00:03:20.494Z",
+      "checked_at": "2026-12-03T06:51:03.175Z",
       "goods_label": "VAT 8% / 10%（按类目与政策适用）",
       "goods_note": "符合减税范围的商品可在 2025-07-01 至 2026-12-31 期间适用 8%；排除类目不能直接套用减税率。TikTok Shop 旧进口通知为 10%，不代表所有当前类目均为 10%。高货值商品、关税及其他税率需按 HS 编码和账单核对；这里不推算关税。",
       "goods_rules": [
@@ -313,7 +308,7 @@
     },
     "TH": {
       "market": "TH",
-      "checked_at": "2026-12-02T00:03:20.494Z",
+      "checked_at": "2026-12-03T06:51:03.175Z",
       "goods_label": "VAT 7%（含地方税）",
       "goods_note": "泰国 VAT 7% 的现行减税安排延续至 2027-09-30；跨境低值商品亦可能在平台端代扣。价内 VAT 按含税金额 × 7/107 分离；进口 VAT 需使用含关税等的正确计税基础。免税类目、关税和其他费用须另核对。",
       "goods_rules": [
@@ -365,7 +360,7 @@
     },
     "PH": {
       "market": "PH",
-      "checked_at": "2026-12-02T00:03:20.494Z",
+      "checked_at": "2026-12-03T06:51:03.175Z",
       "goods_label": "进口 VAT 12%（按海关计税基础）",
       "goods_note": "菲律宾进口 VAT 通常按海关总到岸成本计税，不能直接按商品售价扣 12%。FOB/FCA 不超过 PHP 10,000 的货物通常适用 de minimis 免关税及税款规则；处理费等并不因此自动为零。超限或其他情形先确认计税基础，关税及报关费需另计。",
       "goods_rules": [
@@ -404,55 +399,90 @@
   "freight_checks": {
     "SG": {
       "status": "verified",
-      "attempted_at": "2026-12-02T00:03:20.493Z",
-      "verified_at": "2026-12-02T00:03:25.239Z",
+      "attempted_at": "2026-12-03T06:51:03.175Z",
+      "verified_at": "2026-12-03T06:51:13.468Z",
       "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN",
       "source_hash": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485"
     },
     "MY": {
       "status": "verified",
-      "attempted_at": "2026-12-02T00:03:20.493Z",
-      "verified_at": "2026-12-02T00:03:25.239Z",
+      "attempted_at": "2026-12-03T06:51:03.175Z",
+      "verified_at": "2026-12-03T06:51:13.468Z",
       "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN",
       "source_hash": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485"
     },
     "VN": {
       "status": "verified",
-      "attempted_at": "2026-12-02T00:03:20.493Z",
-      "verified_at": "2026-12-02T00:03:25.239Z",
+      "attempted_at": "2026-12-03T06:51:03.175Z",
+      "verified_at": "2026-12-03T06:51:13.468Z",
       "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN",
       "source_hash": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485"
     },
     "TH": {
       "status": "verified",
-      "attempted_at": "2026-12-02T00:03:20.493Z",
-      "verified_at": "2026-12-02T00:03:25.239Z",
+      "attempted_at": "2026-12-03T06:51:03.175Z",
+      "verified_at": "2026-12-03T06:51:13.468Z",
       "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN",
       "source_hash": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485"
     },
     "PH": {
       "status": "verified",
-      "attempted_at": "2026-12-02T00:03:20.493Z",
-      "verified_at": "2026-12-02T00:03:25.239Z",
+      "attempted_at": "2026-12-03T06:51:03.175Z",
+      "verified_at": "2026-12-03T06:51:13.468Z",
       "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN",
       "source_hash": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485"
     }
   },
   "tax_checks": {
+    "VN": {
+      "goods": {
+        "status": "verified",
+        "parser_version": "daily-tax-v1",
+        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "verified_at": "2026-12-03T06:51:06.474Z",
+        "source_url": "https://baochinhphu.vn/giam-thue-gia-tri-gia-tang-tu-01-7-2025-den-het-31-12-2026-10225070118590677.htm",
+        "source_hash": "9d56650aaf1788744e6de5814b3440d4a9b02daf210c0e9b23244c86a19d8ae1"
+      },
+      "service": {
+        "status": "verified",
+        "parser_version": "daily-tax-v1",
+        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "verified_at": "2026-12-03T06:51:13.436Z",
+        "source_url": "https://seller.tiktokglobalshop.com/university/course?content_id=5200083516081922&default_language=zh-CN&learning_id=7523709561112321",
+        "source_hash": "bb1ba4c77cea4117ac4f45ec19aec537a3aff77b6dbdfefffec44f10b37e3909"
+      }
+    },
+    "MY": {
+      "goods": {
+        "status": "pending_review",
+        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "verified_at": "2026-12-02T00:03:26.539Z",
+        "source_url": "https://mylvg.customs.gov.my/FAQ",
+        "message": "page.goto: net::ERR_CERT_DATE_INVALID at https://mylvg.customs.gov.my/FAQ"
+      },
+      "service": {
+        "status": "verified",
+        "parser_version": "daily-tax-v1",
+        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "verified_at": "2026-12-03T06:51:13.437Z",
+        "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=267361421920016",
+        "source_hash": "d23cf3f903fd97e7a51afab6b117291c3361177deaf9e544211724a5cd36b3d1"
+      }
+    },
     "TH": {
       "goods": {
         "status": "verified",
         "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-02T00:03:20.494Z",
-        "verified_at": "2026-12-02T00:03:22.219Z",
+        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "verified_at": "2026-12-03T06:51:06.275Z",
         "source_url": "https://www.rd.go.th/english/6043.html",
         "source_hash": "b7e7439f514c1454c25bdb832e56c67fb95427ebdfc653cafa458f50a3e8d921"
       },
       "service": {
         "status": "verified",
         "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-02T00:03:20.494Z",
-        "verified_at": "2026-12-02T00:03:24.737Z",
+        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "verified_at": "2026-12-03T06:51:13.452Z",
         "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837836855314177&identity=1",
         "source_hash": "7d185b63f233b86a66d76b7e2d5d33f4ff1d2f3b15d8ba4e1b75d8d4c6308b60",
         "related_sources": [
@@ -463,56 +493,20 @@
         ]
       }
     },
-    "VN": {
-      "goods": {
-        "status": "verified",
-        "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-02T00:03:20.494Z",
-        "verified_at": "2026-12-02T00:03:22.538Z",
-        "source_url": "https://baochinhphu.vn/giam-thue-gia-tri-gia-tang-tu-01-7-2025-den-het-31-12-2026-10225070118590677.htm",
-        "source_hash": "9d56650aaf1788744e6de5814b3440d4a9b02daf210c0e9b23244c86a19d8ae1"
-      },
-      "service": {
-        "status": "verified",
-        "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-02T00:03:20.494Z",
-        "verified_at": "2026-12-02T00:03:24.778Z",
-        "source_url": "https://seller.tiktokglobalshop.com/university/course?content_id=5200083516081922&default_language=zh-CN&learning_id=7523709561112321",
-        "source_hash": "bb1ba4c77cea4117ac4f45ec19aec537a3aff77b6dbdfefffec44f10b37e3909"
-      }
-    },
-    "MY": {
-      "goods": {
-        "status": "verified",
-        "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-02T00:03:20.494Z",
-        "verified_at": "2026-12-02T00:03:26.539Z",
-        "source_url": "https://mylvg.customs.gov.my/FAQ",
-        "source_hash": "34f154a4b996b0942bddf6e19a972d153f94c9f9df1ae53a8452ead47cf2871d"
-      },
-      "service": {
-        "status": "verified",
-        "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-02T00:03:20.494Z",
-        "verified_at": "2026-12-02T00:03:25.152Z",
-        "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=267361421920016",
-        "source_hash": "d23cf3f903fd97e7a51afab6b117291c3361177deaf9e544211724a5cd36b3d1"
-      }
-    },
     "PH": {
       "goods": {
         "status": "verified",
         "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-02T00:03:20.494Z",
-        "verified_at": "2026-12-02T00:03:30.058Z",
+        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "verified_at": "2026-12-03T06:51:21.326Z",
         "source_url": "https://pheiti.dof.gov.ph/download/27th-msg-minutes-of-meeting/?wpdmdl=2843",
         "source_hash": "944f0e92905ab0cbba6adaa8a62432776b0433abc4941b8406c0fb2d52b29f41"
       },
       "service": {
         "status": "verified",
         "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-02T00:03:20.494Z",
-        "verified_at": "2026-12-02T00:03:30.058Z",
+        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "verified_at": "2026-12-03T06:51:21.326Z",
         "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837836855379713",
         "source_hash": "1a2cb5764e232a064484b95c162d5a1e42b2e3ea3080f7f079955020f11384ac",
         "related_sources": [
@@ -527,24 +521,17 @@
       "goods": {
         "status": "verified",
         "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-02T00:03:20.494Z",
-        "verified_at": "2026-12-02T00:03:22.156Z",
+        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "verified_at": "2026-12-03T06:51:05.468Z",
         "source_url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/gst-rate-change/gst-rate-change-for-business/gst-rate-on-imports-of-low-value-goods-and-b2c-imported-non-digital-services",
-        "source_hash": "98b5eed6d69df4c6893d146371d5bb13b1766d845bb1267604fa36e45c6742c4"
+        "source_hash": "774cf0c16ddcab06084147d8f5a224ec588e2383c85b4ae5e1607ed99985b481"
       },
       "service": {
-        "status": "verified",
-        "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-02T00:03:20.494Z",
+        "status": "pending_review",
+        "attempted_at": "2026-12-03T06:51:03.175Z",
         "verified_at": "2026-12-02T00:03:53.426Z",
         "source_url": "https://seller-sg.tiktok.com/university/essay?knowledge_id=2161524467910401",
-        "source_hash": "14859b8a5c4f31474befa273f0f6ca3a4f55f9419c0ec5607394a9fe47a661d0",
-        "related_sources": [
-          {
-            "url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/gst-rate-change/gst-rate-change-for-business/gst-rate-on-imports-of-low-value-goods-and-b2c-imported-non-digital-services",
-            "sha256": "98b5eed6d69df4c6893d146371d5bb13b1766d845bb1267604fa36e45c6742c4"
-          }
-        ]
+        "message": "locator.count: Target page, context or browser has been closed"
       }
     }
   }
