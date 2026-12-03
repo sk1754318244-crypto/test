@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { categoryRanking, numericRange, observedDelta, offsetDate, parseQuantity, parseRankRow, rankByObservedDelta, latestValidObservations } from "./ranking-model.ts";
-import { OfficialRankSource, extractSellerTableProductIds, parseLargeIdJson, productLinkFromQr } from "./ranking-source.ts";
+import { OfficialRankSource, extractSellerTableProductIds, extractSellerTableRows, parseLargeIdJson, productLinkFromQr } from "./ranking-source.ts";
 import { EventEmitter } from "node:events";
 import type { Page } from "playwright";
 import { isExpectedSingaporeProduct } from "./product-page.ts";
@@ -184,4 +184,87 @@ test("卖家中心底层表格 JSON 无感提取保留 19 位精度且冲突同�
   const sellerBoard = await source.board(7, 2, undefined, false);
   assert.equal(sellerBoard.products[0]!.product_id, "1729111111111111111");
   assert.equal(sellerBoard.products[1]!.product_id, "1729111111111111111");
+});
+
+test("嵌套 shop_info/seller 与包裹式 product.id 准确归属不同店铺同款，且跨周期与类目互不串扰", async () => {
+  const nestedJson = `{"code":0,"data":{"rows":[
+    {"shop":{"id":7495000000000000001,"shop_name":"Thunder by TMT"},"product":{"id":1729888888888888801,"name":"Apple iPhone 18 Pro Max"}},
+    {"seller":{"name":"Machines Official Store"},"product_info":{"product_id":1729888888888888802,"title":"Apple iPhone 18 Pro Max"}},
+    {"product_id":1729888888888888803,"product_name":"Vitamin Serum","shop_info":{"shop_name":"Glow\u200B Shop"}}
+  ]}}`;
+  const parsed = parseLargeIdJson(nestedJson);
+  const rows = extractSellerTableRows(parsed);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map(r => [r.id, r.shop]), [
+    ["1729888888888888801", "Thunder by TMT"],
+    ["1729888888888888802", "Machines Official Store"],
+    ["1729888888888888803", "Glow\u200B Shop"],
+  ]);
+  const ids = extractSellerTableProductIds(parsed);
+  assert.equal(ids.get("apple iPhone 18 pro max\0thunder by tmt".toLowerCase()), "1729888888888888801");
+  assert.equal(ids.get("apple iPhone 18 pro max\0machines official store".toLowerCase()), "1729888888888888802");
+  assert.equal(ids.get("vitamin serum\0glow shop"), "1729888888888888803");
+  assert.equal(ids.get("name:apple iphone 18 pro max"), undefined);
+
+  const events = new EventEmitter();
+  const page = Object.assign(events, {
+    locator: (sel: string) => sel === ".rank-arco-pagination-total-text"
+      ? { innerText: async () => "1 - 2 / 2" }
+      : { evaluateAll: async () => [], count: async () => 0, getAttribute: async () => "" },
+    getByRole: () => ({ getAttribute: async () => "true" }),
+  }) as unknown as Page;
+  const source = new OfficialRankSource(page);
+  source.resetCategory = async () => {};
+  source.firstPage = async () => {};
+  source.rowImages = async () => [null, null];
+  source.pageSize = async () => {};
+  source.range = async days => ({ start: "2026-12-01", end: days === 7 ? "2026-12-07" : "2026-12-30" });
+
+  // 7 天榜先读取：若 7 天里出现过某条同名商品的不同 ID，不应污染随后的 30 天榜。
+  source.ready = async () => [
+    ["1", "Apple iPhone 18 Pro Max\n价格范围: RM5999", "$1000", "10", "2%", "Thunder by TMT", "0", ""],
+    ["2", "Vitamin Serum\n价格范围: RM49", "$100", "10", "2%", "Glow Shop", "0", ""],
+  ];
+  events.emit("response", {
+    url: () => "https://seller.tiktokshopglobalselling.com/api/v1/pop/product_growth/top_selling/product/overall",
+    ok: () => true,
+    text: async () => nestedJson,
+  });
+  await new Promise(r => setImmediate(r));
+  const board7 = await source.board(7, 2, undefined, false);
+  assert.equal(board7.products[0]!.product_id, "1729888888888888801");
+  assert.equal(board7.products[1]!.product_id, "1729888888888888803");
+
+  // 模拟 30 天时同一商品名换了不同 ID 且未提供店铺，验证未被 7 天历史清空，也不会被类目筛选页覆盖污染。
+  const board30Json = `{"code":0,"data":{"rows":[
+    {"product_id":"1729888888888888901","product_name":"Vitamin Serum"},
+    {"seller":{"shop_name":"Machines Official Store"},"product":{"id":"1729888888888888802","name":"Apple iPhone 18 Pro Max"}}
+  ]}}`;
+  source.ready = async () => [
+    ["1", "Apple iPhone 18 Pro Max\n价格范围: RM5999", "$1000", "10", "2%", "Machines Official Store", "0", ""],
+    ["2", "Vitamin Serum\n价格范围: RM49", "$100", "10", "2%", "Glow Shop", "0", ""],
+  ];
+  events.emit("response", {
+    url: () => "https://seller.tiktokshopglobalselling.com/api/v1/pop/product_growth/top_selling/product/overall",
+    ok: () => true,
+    text: async () => board30Json,
+  });
+  await new Promise(r => setImmediate(r));
+  const board30 = await source.board(30, 2, undefined, false);
+  assert.equal(board30.products[0]!.product_id, "1729888888888888802");
+  assert.equal(board30.products[1]!.product_id, "1729888888888888901");
+
+  // 类目筛选期间产生的分页响应不能写入全局 ID 索引，防止下一次榜单被冲突清空。
+  source.category = async () => {};
+  source.collect = async () => {
+    events.emit("response", {
+      url: () => "https://seller.tiktokshopglobalselling.com/api/v1/pop/product_growth/top_selling/product/overall",
+      ok: () => true,
+      text: async () => `{"code":0,"data":{"rows":[{"product_id":"1729999999999999999","product_name":"Vitamin Serum"}]}}`,
+    });
+    await new Promise(r => setImmediate(r));
+    return { products: board30.products, expectedCount: 2, complete: true };
+  };
+  await source.classify(board30, [{ id: "1", name: "美妆个护" }]);
+  assert.equal(board30.products[1]!.category, "美妆个护");
 });

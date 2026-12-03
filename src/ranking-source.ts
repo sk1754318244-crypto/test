@@ -23,27 +23,67 @@ const tableLoads=new WeakMap<Page,Set<unknown>>();
 const tableRevisions=new WeakMap<Page,number>();
 const tablePayloadIds=new WeakMap<Page,Map<string,string|null>>();
 const tablePayloadRows=new WeakMap<Page,{id:string;name:string;shop:string}[]>();
-function normIdentityPart(value:string){return value.trim().replaceAll(/\s+/g,' ').toLowerCase();}
+const tableSkipPayloadIndex=new WeakSet<Page>();
+const nonProductBranch=/^(?:shop|seller|store|merchant|creator|category|brand)(?:_info|Info)?$/i;
+const productBranch=/^(?:product|product_info|productInfo|item|item_info|itemInfo|goods|goods_info|goodsInfo)$/i;
+function normIdentityPart(value:string){return value.replaceAll(/[\u200B-\u200D\uFEFF]/g,'').trim().replaceAll(/\s+/g,' ').toLowerCase();}
+function resetTablePayloadCache(page:Page){
+  tablePayloadIds.get(page)?.clear();
+  tablePayloadRows.delete(page);
+}
+function firstNonEmptyString(...values:unknown[]){
+  for(const value of values)if(typeof value==='string'&&value.trim())return value.trim();
+  return '';
+}
+function extractShopName(record:Record<string,unknown>):string{
+  const direct=firstNonEmptyString(
+    record.shop_name,record.shopName,record.seller_name,record.sellerName,
+    record.store_name,record.storeName,record.merchant_name,record.merchantName,
+    typeof record.shop==='string'?record.shop:undefined,
+    typeof record.seller==='string'?record.seller:undefined
+  );
+  if(direct)return direct;
+  for(const key of ['shop','shop_info','shopInfo','seller','seller_info','sellerInfo','store','store_info','storeInfo','merchant','merchant_info','merchantInfo']){
+    const sub=record[key];
+    if(!sub||typeof sub!=='object'||Array.isArray(sub))continue;
+    const obj=sub as Record<string,unknown>;
+    const nested=firstNonEmptyString(
+      obj.shop_name,obj.shopName,obj.seller_name,obj.sellerName,
+      obj.store_name,obj.storeName,obj.merchant_name,obj.merchantName,
+      obj.name,obj.title
+    );
+    if(nested)return nested;
+  }
+  return '';
+}
 export function parseLargeIdJson(raw:string):unknown{
-  const safe=raw.replace(/(["']?(?:product_id|productId|item_id|itemId|spu_id|spuId|goods_id)["']?\s*:\s*)(\d{15,})\b/g,'$1"$2"');
+  const safe=raw.replace(/(["']?(?:product_id|productId|item_id|itemId|spu_id|spuId|goods_id|goodsId|id)["']?\s*:\s*)(\d{15,})\b/g,'$1"$2"');
   return JSON.parse(safe);
 }
 export function extractSellerTableRows(payload:unknown):{id:string;name:string;shop:string}[]{
   const rows:{id:string;name:string;shop:string}[]=[];
-  const visit=(node:unknown,depth=0)=>{
+  const asRecord=(v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;
+  const visit=(node:unknown,depth=0,inheritedShop='',parentKey='')=>{
     if(!node||typeof node!=='object'||depth>6)return;
-    if(Array.isArray(node)){for(const item of node)visit(item,depth+1);return;}
+    if(Array.isArray(node)){for(const item of node)visit(item,depth+1,inheritedShop,parentKey);return;}
     const record=node as Record<string,unknown>;
-    const rawId=record.product_id??record.productId??record.item_id??record.itemId??record.spu_id??record.spuId??record.goods_id;
+    const currentShop=extractShopName(record)||inheritedShop;
+    const nestedProduct=asRecord(record.product)??asRecord(record.product_info)??asRecord(record.productInfo)??asRecord(record.item)??asRecord(record.item_info)??asRecord(record.itemInfo)??asRecord(record.goods);
+    const hasExplicitProductName=typeof(record.product_name??record.productName??record.item_name??record.itemName??record.goods_name??record.goodsName)==='string';
+    const rawId=record.product_id??record.productId??record.item_id??record.itemId??record.spu_id??record.spuId??record.goods_id??record.goodsId
+      ??nestedProduct?.product_id??nestedProduct?.productId??nestedProduct?.item_id??nestedProduct?.itemId??nestedProduct?.spu_id??nestedProduct?.spuId??nestedProduct?.goods_id??nestedProduct?.goodsId??nestedProduct?.id
+      ??(hasExplicitProductName||productBranch.test(parentKey)?record.id:undefined);
     const idStr=typeof rawId==='string'||typeof rawId==='number'?String(rawId).trim():'';
-    const nestedProduct=record.product&&typeof record.product==='object'?record.product as Record<string,unknown>:null;
-    const rawName=record.name??record.title??record.product_name??record.productName??record.item_name??record.itemName??nestedProduct?.name??nestedProduct?.title;
-    const rawShop=record.shop_name??record.shopName??record.seller_name??record.sellerName??(typeof record.shop==='string'?record.shop:(record.shop as Record<string,unknown>|undefined)?.name);
+    const rawName=record.name??record.title??record.product_name??record.productName??record.item_name??record.itemName??record.goods_name??record.goodsName
+      ??nestedProduct?.name??nestedProduct?.title??nestedProduct?.product_name??nestedProduct?.productName??nestedProduct?.item_name??nestedProduct?.itemName;
     if(/^\d{10,}$/.test(idStr)&&typeof rawName==='string'&&rawName.trim()){
-      rows.push({id:idStr,name:rawName.trim(),shop:typeof rawShop==='string'?rawShop.trim():''});
+      rows.push({id:idStr,name:rawName.trim(),shop:currentShop});
       return;
     }
-    for(const value of Object.values(record))visit(value,depth+1);
+    for(const [key,value] of Object.entries(record)){
+      if(nonProductBranch.test(key))continue;
+      visit(value,depth+1,currentShop,key);
+    }
   };
   visit(payload);
   return rows;
@@ -79,7 +119,7 @@ function watchTable(page:Page){
     if(!isTableUrl(response.url())||!response.ok()||typeof (response as {text?:unknown}).text!=='function')return;
     const task=Promise.resolve().then(async()=>{
       const raw=await response.text();
-      if(!raw)return;
+      if(!raw||tableSkipPayloadIndex.has(page))return;
       const parsed=parseLargeIdJson(raw);
       tablePayloadRows.set(page,extractSellerTableRows(parsed));
       const found=extractSellerTableProductIds(parsed);
@@ -552,33 +592,38 @@ export class OfficialRankSource {
   }
 
   async board(days: number, limit: number, previous?: OfficialBoard, withQr=true): Promise<OfficialBoard> {
-    await this.resetCategory();
-    const totalTab=this.page.getByRole("tab", { name: "总榜", exact: true });
-    if(await totalTab.getAttribute("aria-selected")!=="true"){
-      if(typeof (this.page as Partial<Page>).waitForResponse==='function')await this.tableAction(()=>clickControl(totalTab));
-      else{await clickControl(totalTab);await this.ready();}
-      if (await totalTab.getAttribute("aria-selected")!=="true") throw new Error("未确认源站已选中总榜，停止采集。");
+    try {
+      await this.resetCategory();
+      const totalTab=this.page.getByRole("tab", { name: "总榜", exact: true });
+      if(await totalTab.getAttribute("aria-selected")!=="true"){
+        if(typeof (this.page as Partial<Page>).waitForResponse==='function')await this.tableAction(()=>clickControl(totalTab));
+        else{await clickControl(totalTab);await this.ready();}
+        if (await totalTab.getAttribute("aria-selected")!=="true") throw new Error("未确认源站已选中总榜，停止采集。");
+      }
+      const dates = await this.range(days);
+      await this.pageSize();
+      const known = new Map<string, { id: string; url: string }>();
+      if (previous?.qr_binding_version === 2 && previous.start_date === dates.start && previous.end_date === dates.end) {
+        for (const p of previous.products) if (p.product_id && p.product_url && previous.products.filter(other => other.key === p.key).length === 1) known.set(p.key, { id: p.product_id, url: p.product_url });
+      }
+      const data = await this.collect(limit, withQr, (n, count) => console.log(`${days} 天官方榜：第 ${n} 页，已读取 ${count} 件。`), known);
+      if (!data.complete) throw new Error(`${days} 天榜单只读到 ${data.products.length}/${data.expectedCount} 件。`);
+      if (withQr) {
+        const ids = data.products.map(p => p.product_id).filter(Boolean);
+        const duplicates = new Set(ids.filter((id, index) => ids.indexOf(id) !== index));
+        for (const p of data.products) if (p.product_id && duplicates.has(p.product_id)) { p.product_id = null; p.product_url = null; }
+        if (duplicates.size) console.log(`${days} 天榜：${duplicates.size} 组商品 ID 重复，关联已清空；不用于销量关联。`);
+      }
+      return { period_days: days, start_date: dates.start, end_date: dates.end, source_timezone: "UTC", metric: "official_hot_products_order_with_gmv_ranges", products: data.products, expected_count: data.expectedCount, complete: data.complete, qr_binding_version: 2 };
+    } finally {
+      resetTablePayloadCache(this.page);
     }
-    const dates = await this.range(days);
-    await this.pageSize();
-    const known = new Map<string, { id: string; url: string }>();
-    if (previous?.qr_binding_version === 2 && previous.start_date === dates.start && previous.end_date === dates.end) {
-      for (const p of previous.products) if (p.product_id && p.product_url && previous.products.filter(other => other.key === p.key).length === 1) known.set(p.key, { id: p.product_id, url: p.product_url });
-    }
-    const data = await this.collect(limit, withQr, (n, count) => console.log(`${days} 天官方榜：第 ${n} 页，已读取 ${count} 件。`), known);
-    if (!data.complete) throw new Error(`${days} 天榜单只读到 ${data.products.length}/${data.expectedCount} 件。`);
-    if (withQr) {
-      const ids = data.products.map(p => p.product_id).filter(Boolean);
-      const duplicates = new Set(ids.filter((id, index) => ids.indexOf(id) !== index));
-      for (const p of data.products) if (p.product_id && duplicates.has(p.product_id)) { p.product_id = null; p.product_url = null; }
-      if (duplicates.size) console.log(`${days} 天榜：${duplicates.size} 组商品 ID 重复，关联已清空；不用于销量关联。`);
-    }
-    return { period_days: days, start_date: dates.start, end_date: dates.end, source_timezone: "UTC", metric: "official_hot_products_order_with_gmv_ranges", products: data.products, expected_count: data.expectedCount, complete: data.complete, qr_binding_version: 2 };
   }
 
   async classify(board: OfficialBoard, categories: { id: string; name: string }[], matches = new Map<string, Set<string>>(), progress?:{completed:Set<string>;save:()=>Promise<unknown>}, priorityNames?: string[]) {
     const previousDelay=this.delayMs;
     this.inClassify=true;
+    tableSkipPayloadIndex.add(this.page);
     this.delayMs=Math.min(this.delayMs,1500);
     const orderedCategories = priorityNames?.length
       ? [...categories].sort((a, b) => {
@@ -635,6 +680,8 @@ export class OfficialRankSource {
     } finally {
       this.delayMs=previousDelay;
       this.inClassify=false;
+      tableSkipPayloadIndex.delete(this.page);
+      resetTablePayloadCache(this.page);
     }
   }
 }
