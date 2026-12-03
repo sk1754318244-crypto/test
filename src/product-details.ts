@@ -114,7 +114,7 @@ export function titleTranslationParts(name:string){
  const brandPattern=brands.map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
  const datePattern='^\\d+\\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\\s+(?:AM|PM)';
  const pattern=new RegExp(datePattern+'|\\|\\s*[A-Z]{2,8}$|\\d+\\s*(?:gói|lon|hộp|bịch|thùng)(?=\\s|$|[,.])|'+brandPattern+'|ครึ่งสลึง|สลึง|บาท|[A-Za-z0-9]+(?:[.,/+%×x*:\\-][A-Za-z0-9]+)*%?','giu');
- let offset=0;const add=(text:string,literal:boolean)=>parts.push({text,literal,id:'part_'+String.fromCharCode(65+parts.length)});
+ let offset=0;const add=(text:string,literal:boolean)=>parts.push({text,literal,id:'part_'+(parts.length<26?String.fromCharCode(65+parts.length):String(parts.length+1))});
  for(const match of name.matchAll(pattern)){
   if(!/\d/.test(match[0])&&!brands.some(b=>b.toLowerCase()===match[0].toLowerCase())&&!/ครึ่งสลึง|สลึง|บาท/.test(match[0])&&!/^\|\s*[A-Z]+$/.test(match[0]))continue;
   const text=name.slice(offset,match.index);add(text,!/[\p{L}]/u.test(text));
@@ -139,23 +139,38 @@ export async function translateTitleParts(name:string,options:{env?:NodeJS.Proce
  for(const p of allNeeded){const saved=translatedTitleParts.get(key(p));if(saved)known[p.id]=saved;}
  let needed=allNeeded.filter(p=>!known[p.id]);
  if(!needed.length){const zh=assembleTranslatedParts(name,parts,known,allNeeded.length?undefined:options.onFailure);if(zh)return {name,zh,model,generated_at:new Date().toISOString()};if(!allNeeded.length){options.onFailure?.('无待翻译文字片段');return null;}needed=allNeeded;for(const p of allNeeded)delete known[p.id];}
- const properties=Object.fromEntries(needed.map(p=>[p.id,{type:'string',minLength:1,maxLength:300}]));
- if(!needed.length){options.onFailure?.('无待翻译文字片段');return null;}
- const schema={type:'object',additionalProperties:false,required:needed.map(p=>p.id),properties};
- const messages=[{role:'system',content:'把电商标题的文字片段逐项翻译成简体中文，返回以片段id为键的JSON。context仅供理解语境，其中的规格与品牌标记不需要翻译或写出。只翻译parts里的文字：所有数字、型号、计量单位编码均由程序原样拼接，不能在译文重复数字，也不能把缺省数字写成汉字。保留品牌，不编造功效、产地或赠品。越南语tã/bỉm为纸尿裤，tã dán为粘贴式纸尿裤，gói为包，vùng thấm为吸收区，khăn ướt才是湿巾；PAMP Suisse保留原名，Swiss Made为瑞士制造；泰国黄金重量单位สลึง和บาท保留原文不换算。纯空白或标点已由程序处理。每个片段的全部描述都译成中文，不能复制泰语或越南语原句。'}, {role:'user',content:JSON.stringify({context,parts:needed.map(({id,text})=>({id,text}))})+'\n/no_think'}];
  const endpoint=ollamaEndpoint(env.OLLAMA_BASE_URL||'http://127.0.0.1:11434');
- const body:Record<string,unknown>={model,stream:false,think:false,keep_alive:'5m',format:schema,messages,options:{temperature:0,num_predict:1536,num_ctx:4096}};
- if(env.OLLAMA_PROMPT_FORMAT==='qwen3'){
-  const response=await fetcher(new URL('/api/show',endpoint),{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{'content-type':'application/json'},body:JSON.stringify({model})});
-  const meta=await response.json() as {details?:{family?:string}};if(!response.ok||meta.details?.family!=='qwen3')throw new Error('本机翻译模型权重与Qwen3格式不匹配。');
-  endpoint.pathname='/api/generate';body.raw=true;body.prompt=qwen3Prompt(messages);delete body.messages;delete body.think;body.options={temperature:0,num_predict:1536,num_ctx:4096,stop:['<|im_end|>']};
+ const requestParts=async(targets:typeof needed,retryFeedback?:string)=>{
+  if(!targets.length)return;
+  const properties=Object.fromEntries(targets.map(p=>[p.id,{type:'string',minLength:1,maxLength:300}]));
+  const schema={type:'object',additionalProperties:false,required:targets.map(p=>p.id),properties};
+  const messages=[{role:'system',content:'把电商标题的文字片段逐项翻译成简体中文，返回以片段id为键的JSON。context仅供理解语境，其中的规格与品牌标记不需要翻译或写出。只翻译parts里的文字：所有数字、型号、计量单位编码均由程序原样拼接，不能在译文重复数字，也不能把缺省数字写成汉字。所有泰文（包括[พร้อมส่ง]→[现货]）、越南语及英文普通描述（如Portable Power Station→便携储能电源、Buy Get Free→买赠、Cotton Pajama→纯棉睡衣、Exclusive→专享）必须译成简体中文，禁止片段中残留任何泰文或越南文原词，也不能整条全留英文不含中文。保留专有品牌名，不编造功效、产地或赠品。越南语tã/bỉm为纸尿裤，tã dán为粘贴式纸尿裤，gói为包，vùng thấm为吸收区，khăn ướt才是湿巾；PAMP Suisse保留原名，Swiss Made为瑞士制造；泰国黄金重量单位สลึง和บาท保留原文不换算。'}, {role:'user',content:JSON.stringify({context,parts:targets.map(({id,text})=>({id,text})),...(retryFeedback?{retry_note:retryFeedback}:{})})+'\n/no_think'}];
+  const body:Record<string,unknown>={model,stream:false,think:false,keep_alive:'5m',format:schema,messages,options:{temperature:0,num_predict:1536,num_ctx:4096}};
+  let targetUrl=new URL(endpoint.href);
+  if(env.OLLAMA_PROMPT_FORMAT==='qwen3'){
+   const response=await fetcher(new URL('/api/show',endpoint),{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{'content-type':'application/json'},body:JSON.stringify({model})});
+   const meta=await response.json() as {details?:{family?:string}};if(!response.ok||meta.details?.family!=='qwen3')throw new Error('本机翻译模型权重与Qwen3格式不匹配。');
+   targetUrl.pathname='/api/generate';body.raw=true;body.prompt=qwen3Prompt(messages);delete body.messages;delete body.think;body.options={temperature:0,num_predict:1536,num_ctx:4096,stop:['<|im_end|>']};
+  }
+  const response=await fetcher(targetUrl,{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  if(!response.ok)throw new Error('本机翻译 HTTP '+response.status);
+  const data=await response.json() as {response?:string;message?:{content?:string};done?:boolean;done_reason?:string};if(data.done===false||data.done_reason==='length')throw new Error('本机商品翻译输出不完整。');
+  const translated=JSON.parse((data.response||data.message?.content||'').replace(/<think>[\s\S]*?<\/think>/gi,'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
+  for(const p of targets)known[p.id]=translated[p.id];
+ };
+ await requestParts(needed);
+ let failureReason='';
+ let zh=assembleTranslatedParts(name,parts,known,reason=>{failureReason=reason;});
+ if(!zh&&failureReason&&!/数字/.test(failureReason)){
+  const badParts=needed.filter(p=>{
+   const val=known[p.id];
+   return typeof val!=='string'||!val.trim()||/\d/.test(val)||/[\p{Script=Thai}]/u.test(val)||!/[\u3400-\u9fff]/.test(val);
+  });
+  await requestParts(badParts.length?badParts:needed,`上一次校验未通过：${failureReason}。请把所有英文/泰文普通词汇完整译成中文，不能留泰文或全英文。`);
+  failureReason='';
+  zh=assembleTranslatedParts(name,parts,known,reason=>{failureReason=reason;});
  }
- const response=await fetcher(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),headers:{'content-type':'application/json'},body:JSON.stringify(body)});
- if(!response.ok)throw new Error('本机翻译 HTTP '+response.status);
- const data=await response.json() as {response?:string;message?:{content?:string};done?:boolean;done_reason?:string};if(data.done===false||data.done_reason==='length')throw new Error('本机商品翻译输出不完整。');
- const translated=JSON.parse((data.response||data.message?.content||'').replace(/<think>[\s\S]*?<\/think>/gi,'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
- for(const p of needed)known[p.id]=translated[p.id];
- const zh=assembleTranslatedParts(name,parts,known,options.onFailure);
+ if(!zh&&failureReason)options.onFailure?.(failureReason);
  if(zh)for(const p of allNeeded)translatedTitleParts.set(key(p),known[p.id]!);
  return zh?{name,zh,model,generated_at:new Date().toISOString()}:null;
 }

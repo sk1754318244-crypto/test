@@ -68,3 +68,45 @@ test('北京时间凌晨任务接受当日正式价卡，不把UTC前一日误�
  const {referenceDay}=await import('./official-documents.ts');const now=new Date('2026-11-04T23:30:00Z');assert.equal(referenceDay(now),'2026-11-05');
  const content={deltas:{a:{ops:[{attributes:{fileName:'东南亚跨境物流运费价格表20261105.xlsx',fileSrc:'https://p16-oec-university-file-sign-sg.ibyteimg.com/a'}}]}}};assert.equal(freightAttachment(content,now).version,'2026-11-05');
 });
+
+test('officialReader 串行打开卖家大学页面并在页面意外关闭时自动重连恢复一次',async()=>{
+ const {officialReader,freightArticle}=await import('./official-documents.ts');
+ let activePages=0,maxPages=0,connects=0,gotoAttempts=0;
+ const reader=await officialReader({
+  pollMs:1,
+  connect:async()=>{
+   connects++;
+   const browser={
+    contexts:()=>[{
+     newPage:async()=>{
+      activePages++;maxPages=Math.max(maxPages,activePages);
+      const handlers=new Map<string,Function>();
+      return {
+       on:(name:string,fn:Function)=>handlers.set(name,fn),
+       goto:async()=>{
+        gotoAttempts++;
+        if(gotoAttempts===1)throw new Error('locator.count: Target page, context or browser has been closed');
+        handlers.get('response')?.({
+         url:()=>'https://seller.tiktokglobalshop.com/api/v1/seller/learning_center/knowledge_detail/get?knowledge_id=6837847978411778',
+         json:async()=>({data:{knowledge_detail:{knowledge_id:'6837847978411778',knowledge_name:'运费规则',knowledge_plain_content:'这是一份足够长度的东南亚跨境物流官方说明正文内容，包含东南亚五国跨境运费计费口径及合规验证字段。'}}}),
+        });
+       },
+       locator:()=>({first:()=>({count:async()=>0,innerText:async()=>''})}),
+       close:async()=>{activePages--;},
+      };
+     },
+    }],
+    close:async()=>{},
+   };
+   return {browser:browser as unknown as import('playwright').Browser};
+  },
+ });
+ try{
+  const [a,b]=await Promise.all([reader.read(freightArticle),reader.read(freightArticle)]);
+  assert.equal(maxPages,1);
+  assert.equal(connects,2);
+  assert.ok(a.text.includes('东南亚跨境物流')&&b.text.includes('东南亚跨境物流'));
+ }finally{
+  await reader.close();
+ }
+});

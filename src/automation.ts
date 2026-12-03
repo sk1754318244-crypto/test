@@ -108,10 +108,17 @@ async function requireSuccess(file:string,parameters:string[]=[],timeout?:number
 async function preflight(collection:boolean){
   if(collection){
     let profile,tabs;
-    try{({profile,tabs}=await prepareRankTabs(markets));}
-    catch(error){
-      const msg=error instanceof Error?error.message:String(error);
-      throw new Error(`${msg}（ADSPOWER_API_KEY=${process.env.ADSPOWER_API_KEY?'已配置':'未配置'}，ADSPOWER_PROFILE_ID=${process.env.ADSPOWER_PROFILE_ID?'已配置':'未配置'}）`);
+    for(let attempt=0;;attempt++){
+      try{({profile,tabs}=await prepareRankTabs(markets));break;}
+      catch(error){
+        const msg=error instanceof Error?error.message:String(error);
+        if(command==='run'&&attempt===0&&/Local API 尚未就绪|无法连接 AdsPower Local API/.test(msg)){
+          console.warn('AdsPower 尚未完全就绪（可能刚从休眠唤醒），等待 30 秒后复试连接一次…');
+          await delay(30000);
+          continue;
+        }
+        throw new Error(`${msg}（ADSPOWER_API_KEY=${process.env.ADSPOWER_API_KEY?'已配置':'未配置'}，ADSPOWER_PROFILE_ID=${process.env.ADSPOWER_PROFILE_ID?'已配置':'未配置'}）`);
+      }
     }
     Object.assign(env,pinnedSunBrowserEnvironment(profile));
     console.log('AdsPower：已连接目标 SunBrowser 环境。');

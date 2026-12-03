@@ -86,3 +86,24 @@ test('中文浮窗等待1000ms，快速移开不显示，滚动后重新计时�
   document.activeElement=target;events.get('focusin')!({target});tick(500);docEvents.get('scroll')!({});tick(999);assert.equal(tip.attrs['aria-hidden'],'true');tick(1);assert.equal(tip.attrs['aria-hidden'],'false');
   docEvents.get('keydown')!({key:'Escape'});assert.equal(tip.attrs['aria-hidden'],'true');assert.equal(target.attrs['aria-describedby'],undefined);
 });
+
+test('超 26 段标题使用安全编号且泰文/全英文未译片段会触发一次针对性重试',async()=>{
+ const longSpecs=Array.from({length:28},(_,i)=>`Part${i + 1}x${i + 2} Pack`).join(' ');
+ const longIds=titleTranslationParts(longSpecs).map(p=>p.id);
+ assert.ok(longIds.length>26);
+ assert.ok(longIds.every(id=>/^part_(?:[A-Z]|\d+)$/.test(id)));
+
+ let calls=0;
+ const sample='[พร้อมส่ง] Samsung Galaxy A07s 64GB Cotton Set';
+ const parts=titleTranslationParts(sample).filter(p=>!p.literal);
+ const fetcher:typeof fetch=async()=>{
+  calls++;
+  if(calls===1){
+   return Response.json({done:true,message:{content:JSON.stringify(Object.fromEntries(parts.map(p=>[p.id,p.text.includes('พร้อมส่ง')?'พร้อมส่ง':p.text])))}});
+  }
+  return Response.json({done:true,message:{content:JSON.stringify(Object.fromEntries(parts.map(p=>[p.id,p.text.includes('พร้อมส่ง')?'[现货] ':'三星手机纯棉套装'])))}});
+ };
+ const translated=await translateTitleParts(sample,{env:{OLLAMA_MODEL:'retry-test-model'},fetcher});
+ assert.equal(calls,2);
+ assert.ok(translated&&translated.zh.includes('64GB')&&translated.zh.includes('[现货]')&&translated.zh.includes('三星手机纯棉套装'));
+});

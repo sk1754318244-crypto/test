@@ -15,7 +15,7 @@ import type { RefreshState } from "./refresh-state.ts";
 import { saveLatestReport, saveRefreshReport } from "./refresh-report.ts";
 import { shouldCollectDetails } from "./seller-scope.ts";
 import { categoryCheckpoint } from "./category-checkpoint.ts";
-import { applyCachedCategories, loadCategoryCache, recordClassifiedBoards, saveCategoryCache } from "./category-cache.ts";
+import { applyCachedCategories, loadCategoryCache, prioritizedCategoryNames, recordClassifiedBoards, saveCategoryCache } from "./category-cache.ts";
 
 const root = new URL("../", import.meta.url);
 const market=marketFromArgs(),info=marketInfo(market),output=marketOutput(market),rankSourceUrl=marketSource(market);
@@ -228,6 +228,7 @@ try {
           await refreshPhase("collecting","核对未归类或新增商品的官方类目",{source_generated_at:sourceGeneratedAt});
           if (resumeCategories) { await source.resetCategory(); await source.pageSize(); }
           const categories = await source.categories();
+          const priorityNames = categoryCache ? prioritizedCategoryNames(categoryCache) : [];
           for (const [index, board] of boards.entries()) {
             if (board.products.every(p => p.category)) {
               categoriesUpdatedAt ??= new Date().toISOString();
@@ -238,10 +239,15 @@ try {
             const classified = structuredClone(board);
             const checkpoint=await categoryCheckpoint(output,market,sourceGeneratedAt,board,categories,resumeCategories);
             if(checkpoint.completed.size)console.log(`近 ${board.period_days} 天复用 ${checkpoint.completed.size} 个已核对的类目，继续余下类目。`);
-            await source.classify(classified, categories,checkpoint.matches,checkpoint);
+            await source.classify(classified, categories,checkpoint.matches,checkpoint,priorityNames);
             if (!classified.products.some(p=>p.category)) throw new Error(`近 ${board.period_days} 天未识别任何官方类目。`);
             boards[index] = classified;
             categoriesUpdatedAt = new Date().toISOString();
+            if (categoryCache) {
+              recordClassifiedBoards(categoryCache, [classified]);
+              const nextCarry = applyCachedCategories(boards.slice(index + 1), categoryCache);
+              if (nextCarry.reused) console.log(`近 ${board.period_days} 天新归类已向后续周期复用 ${nextCarry.reused} 条。`);
+            }
           }
         } catch (error) {
           if (!sellerOnly) throw error;

@@ -197,3 +197,21 @@ test("类目续采只复用同快照已完成的 AI 总结，并支持从带说�
   const facts=summaryFacts(withDash);
   assert.equal(facts.periods[0]!.changes!.movers[0]!.name.length,80);
 });
+
+test("结构化分析初次失败后，重试自动放宽输出上限并切至 json 模式完成校验",async()=>{
+  const r=fixture();
+  const seen:Array<{format:unknown;num_predict:number}>=[];
+  const fetcher:typeof fetch=async(_url,init)=>{
+   const body=JSON.parse(String(init?.body));
+   seen.push({format:body.format,num_predict:body.options.num_predict});
+   if(seen.length===1)return Response.json({done:true,message:{content:"抱歉，这里暂时无法直接输出结构化 JSON 分析对象，需要先补充说明文字以触发正文解析异常。"}});
+   return Response.json({done:true,message:{content:modelAnswer()}});
+  };
+  const summary=await generateSummary(r,{env:{},retryDelayMs:0,fetcher});
+  assert.equal(summary.status,"ok");
+  assert.equal(seen.length,2);
+  assert.equal(typeof seen[0]!.format,"object");
+  assert.equal(seen[0]!.num_predict,2048);
+  assert.equal(seen[1]!.format,"json");
+  assert.equal(seen[1]!.num_predict,3072);
+});

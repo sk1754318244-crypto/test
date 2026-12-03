@@ -149,4 +149,39 @@ test("卖家中心底层表格 JSON 无感提取保留 19 位精度且冲突同�
   assert.equal(res.products[0]!.product_id, "1729403819283746123");
   assert.equal(res.products[0]!.product_url, null);
   assert.equal(res.products[1]!.product_id, "1729999999999000002");
+
+  // 验证同店同名两条上榜（例如不同规格或重复条目）时，按当页行序一一对齐 ID，且 withQr=false 时不清空重复 ID。
+  const dupJson = `{"code":0,"data":{"products":[
+    {"product_id":"1729111111111111111","product_name":"iPhone 18 Pro Max","shop_name":"Mister Mobile"},
+    {"product_id":"1729222222222222222","product_name":"iPhone 18 Pro Max","shop_name":"Mister Mobile"}
+  ]}}`;
+  events.emit("response", {
+    url: () => "https://seller.tiktokshopglobalselling.com/api/v1/pop/product_growth/top_selling/product/overall",
+    ok: () => true,
+    text: async () => dupJson,
+  });
+  await new Promise(r => setImmediate(r));
+  source.ready = async () => [
+    ["1", "iPhone 18 Pro Max\n价格范围: S$1999", "$1000", "10", "2%", "Mister Mobile", "0", ""],
+    ["2", "iPhone 18 Pro Max\n价格范围: S$2299", "$1200", "12", "2%", "Mister Mobile", "0", ""],
+  ];
+  const dupRes = await source.collect(2, false);
+  assert.equal(dupRes.products[0]!.product_id, "1729111111111111111");
+  assert.equal(dupRes.products[1]!.product_id, "1729222222222222222");
+
+  source.resetCategory = async () => {};
+  source.range = async days => ({ start: "2026-12-01", end: days === 7 ? "2026-12-07" : "2026-12-30" });
+  source.pageSize = async () => {};
+  source.collect = async () => ({
+    products: [
+      { ...dupRes.products[0]!, product_id: "1729111111111111111" },
+      { ...dupRes.products[1]!, rank: 2, product_id: "1729111111111111111" },
+    ],
+    expectedCount: 2,
+    complete: true,
+  });
+  (page as unknown as { getByRole: Function }).getByRole = () => ({ getAttribute: async () => "true" });
+  const sellerBoard = await source.board(7, 2, undefined, false);
+  assert.equal(sellerBoard.products[0]!.product_id, "1729111111111111111");
+  assert.equal(sellerBoard.products[1]!.product_id, "1729111111111111111");
 });

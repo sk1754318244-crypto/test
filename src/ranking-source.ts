@@ -22,20 +22,14 @@ function isTableUrl(url:string){try{return new URL(url).pathname===tablePath;}ca
 const tableLoads=new WeakMap<Page,Set<unknown>>();
 const tableRevisions=new WeakMap<Page,number>();
 const tablePayloadIds=new WeakMap<Page,Map<string,string|null>>();
+const tablePayloadRows=new WeakMap<Page,{id:string;name:string;shop:string}[]>();
 function normIdentityPart(value:string){return value.trim().replaceAll(/\s+/g,' ').toLowerCase();}
 export function parseLargeIdJson(raw:string):unknown{
   const safe=raw.replace(/(["']?(?:product_id|productId|item_id|itemId|spu_id|spuId|goods_id)["']?\s*:\s*)(\d{15,})\b/g,'$1"$2"');
   return JSON.parse(safe);
 }
-export function extractSellerTableProductIds(payload:unknown):Map<string,string>{
-  const resolved=new Map<string,string|null>();
-  const nameUnique=new Map<string,string|null>();
-  const remember=(map:Map<string,string|null>,key:string,id:string)=>{
-    if(!key)return;
-    const prev=map.get(key);
-    if(prev===undefined)map.set(key,id);
-    else if(prev!==id)map.set(key,null);
-  };
+export function extractSellerTableRows(payload:unknown):{id:string;name:string;shop:string}[]{
+  const rows:{id:string;name:string;shop:string}[]=[];
   const visit=(node:unknown,depth=0)=>{
     if(!node||typeof node!=='object'||depth>6)return;
     if(Array.isArray(node)){for(const item of node)visit(item,depth+1);return;}
@@ -46,15 +40,28 @@ export function extractSellerTableProductIds(payload:unknown):Map<string,string>
     const rawName=record.name??record.title??record.product_name??record.productName??record.item_name??record.itemName??nestedProduct?.name??nestedProduct?.title;
     const rawShop=record.shop_name??record.shopName??record.seller_name??record.sellerName??(typeof record.shop==='string'?record.shop:(record.shop as Record<string,unknown>|undefined)?.name);
     if(/^\d{10,}$/.test(idStr)&&typeof rawName==='string'&&rawName.trim()){
-      const name=normIdentityPart(rawName);
-      remember(nameUnique,name,idStr);
-      if(typeof rawShop==='string'&&rawShop.trim()){
-        remember(resolved,`${name}\0${normIdentityPart(rawShop)}`,idStr);
-      }
+      rows.push({id:idStr,name:rawName.trim(),shop:typeof rawShop==='string'?rawShop.trim():''});
+      return;
     }
     for(const value of Object.values(record))visit(value,depth+1);
   };
   visit(payload);
+  return rows;
+}
+export function extractSellerTableProductIds(payload:unknown):Map<string,string>{
+  const resolved=new Map<string,string|null>();
+  const nameUnique=new Map<string,string|null>();
+  const remember=(map:Map<string,string|null>,key:string,id:string)=>{
+    if(!key)return;
+    const prev=map.get(key);
+    if(prev===undefined)map.set(key,id);
+    else if(prev!==id)map.set(key,null);
+  };
+  for(const row of extractSellerTableRows(payload)){
+    const name=normIdentityPart(row.name);
+    remember(nameUnique,name,row.id);
+    if(row.shop)remember(resolved,`${name}\0${normIdentityPart(row.shop)}`,row.id);
+  }
   const final=new Map<string,string>();
   for(const [k,v] of resolved)if(v)final.set(k,v);
   for(const [k,v] of nameUnique)if(v)final.set(`name:${k}`,v);
@@ -73,7 +80,9 @@ function watchTable(page:Page){
     const task=Promise.resolve().then(async()=>{
       const raw=await response.text();
       if(!raw)return;
-      const found=extractSellerTableProductIds(parseLargeIdJson(raw));
+      const parsed=parseLargeIdJson(raw);
+      tablePayloadRows.set(page,extractSellerTableRows(parsed));
+      const found=extractSellerTableProductIds(parsed);
       for(const [k,v] of found){
         const prev=ids.get(k);
         if(prev===undefined)ids.set(k,v);
@@ -494,6 +503,7 @@ export class OfficialRankSource {
       const images = options?.skipImages ? [] : await this.rowImages();
       const domIds = options?.skipImages ? [] : await this.rowProductIds();
       const payloadIds = options?.skipImages ? undefined : tablePayloadIds.get(this.page);
+      const payloadRows = options?.skipImages ? undefined : tablePayloadRows.get(this.page);
       if (!cells.length) break;
       const signature = JSON.stringify(cells);
       if (seenPages.has(signature)) throw new Error("分页内容重复，未发布不完整的排行榜。");
@@ -507,9 +517,15 @@ export class OfficialRankSource {
       for (let index = 0; index < cells.length && products.length < limit; index++) {
         const product = parseRankRow(cells[index]!, offset + index + 1);
         product.image_url=images[index] || null;
-        if (payloadIds || domIds[index]) {
+        if (payloadRows || payloadIds || domIds[index]) {
+          const rowCandidate = payloadRows && payloadRows.length === cells.length ? payloadRows[index] : undefined;
+          const rowId = rowCandidate
+            && normIdentityPart(rowCandidate.name) === normIdentityPart(product.name)
+            && (!rowCandidate.shop || normIdentityPart(rowCandidate.shop) === normIdentityPart(product.shop))
+            ? rowCandidate.id
+            : null;
           const nsKey = `${normIdentityPart(product.name)}\0${normIdentityPart(product.shop)}`;
-          const silentId = payloadIds?.get(nsKey) || payloadIds?.get(`name:${normIdentityPart(product.name)}`) || domIds[index] || null;
+          const silentId = rowId || payloadIds?.get(nsKey) || payloadIds?.get(`name:${normIdentityPart(product.name)}`) || domIds[index] || null;
           if (silentId) product.product_id = silentId;
         }
         if (withQr) {
@@ -551,22 +567,33 @@ export class OfficialRankSource {
     }
     const data = await this.collect(limit, withQr, (n, count) => console.log(`${days} 天官方榜：第 ${n} 页，已读取 ${count} 件。`), known);
     if (!data.complete) throw new Error(`${days} 天榜单只读到 ${data.products.length}/${data.expectedCount} 件。`);
-    const ids = data.products.map(p => p.product_id).filter(Boolean);
-    const duplicates = new Set(ids.filter((id, index) => ids.indexOf(id) !== index));
-    for (const p of data.products) if (p.product_id && duplicates.has(p.product_id)) { p.product_id = null; p.product_url = null; }
-    if (duplicates.size) console.log(`${days} 天榜：${duplicates.size} 组商品 ID 重复，关联已清空；不用于销量关联。`);
+    if (withQr) {
+      const ids = data.products.map(p => p.product_id).filter(Boolean);
+      const duplicates = new Set(ids.filter((id, index) => ids.indexOf(id) !== index));
+      for (const p of data.products) if (p.product_id && duplicates.has(p.product_id)) { p.product_id = null; p.product_url = null; }
+      if (duplicates.size) console.log(`${days} 天榜：${duplicates.size} 组商品 ID 重复，关联已清空；不用于销量关联。`);
+    }
     return { period_days: days, start_date: dates.start, end_date: dates.end, source_timezone: "UTC", metric: "official_hot_products_order_with_gmv_ranges", products: data.products, expected_count: data.expectedCount, complete: data.complete, qr_binding_version: 2 };
   }
 
-  async classify(board: OfficialBoard, categories: { id: string; name: string }[], matches = new Map<string, Set<string>>(), progress?:{completed:Set<string>;save:()=>Promise<unknown>}) {
+  async classify(board: OfficialBoard, categories: { id: string; name: string }[], matches = new Map<string, Set<string>>(), progress?:{completed:Set<string>;save:()=>Promise<unknown>}, priorityNames?: string[]) {
     const previousDelay=this.delayMs;
     this.inClassify=true;
     this.delayMs=Math.min(this.delayMs,1500);
+    const orderedCategories = priorityNames?.length
+      ? [...categories].sort((a, b) => {
+          const ai = priorityNames.indexOf(a.name), bi = priorityNames.indexOf(b.name);
+          if (ai !== -1 && bi !== -1) return ai - bi;
+          if (ai !== -1) return -1;
+          if (bi !== -1) return 1;
+          return 0;
+        })
+      : categories;
     try {
-      for (const [index, category] of categories.entries()) {
+      for (const [index, category] of orderedCategories.entries()) {
         if(progress?.completed.has(category.id))continue;
         if (board.products.every(p => p.category || matches.has(p.key))) {
-          const remainingCategories = categories.length - index;
+          const remainingCategories = orderedCategories.length - index;
           if (remainingCategories > 0) console.log(`近 ${board.period_days} 天已全部匹配完 ${board.products.length} 件上榜商品，跳过余下 ${remainingCategories} 个类目筛选。`);
           break;
         }

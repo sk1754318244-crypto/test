@@ -48,7 +48,7 @@ export function pinnedSunBrowserEnvironment(profile:ActiveProfile){
  return {RANKING_BROWSER_PROVIDER:'adspower',RANKING_CDP_ENDPOINT:localEndpoint(profile.ws.puppeteer,debugProtocols),RANKING_PROFILE_ID:profile.user_id};
 }
 
-type BrowserStartup={openApp?:()=>Promise<void>;wait?:(ms:number)=>Promise<void>};
+type BrowserStartup={openApp?:()=>Promise<void>;wait?:(ms:number)=>Promise<void>;maxWaitAttempts?:number};
 export function usesPinnedSunBrowser(env:NodeJS.ProcessEnv=process.env){
  return env.RANKING_BROWSER_PROVIDER==='adspower'&&!!env.RANKING_CDP_ENDPOINT;
 }
@@ -74,7 +74,7 @@ export async function resolveSunBrowserProfile(env:NodeJS.ProcessEnv=process.env
  catch(error){
   if(!startup||!(error instanceof AdsPowerConnectionError))throw error;
   await (startup.openApp||openAdsPower)();
-  profiles=await waitForAdsPower(query,wait);
+  profiles=await waitForAdsPower(query,wait,startup.maxWaitAttempts);
  }
  if(startup&&id&&!profiles.some(profile=>profile.user_id===id)){
   // Local API requests can be rate-limited. Leave a gap after checking active profiles.
@@ -93,9 +93,9 @@ export async function resolveSunBrowserProfile(env:NodeJS.ProcessEnv=process.env
  return {user_id:profile.user_id,ws:{puppeteer:localEndpoint(profile.ws.puppeteer,debugProtocols)}};
 }
 
-async function waitForAdsPower(query:()=>Promise<ActiveProfile[]>,wait:(ms:number)=>Promise<void>){
- const deadline=Date.now()+60000;
- for(let attempt=0;attempt<40&&Date.now()<deadline;attempt++){
+async function waitForAdsPower(query:()=>Promise<ActiveProfile[]>,wait:(ms:number)=>Promise<void>,maxAttempts=70){
+ const deadline=Date.now()+Math.max(1500,maxAttempts*1500);
+ for(let attempt=0;attempt<maxAttempts&&Date.now()<deadline;attempt++){
   await wait(1500);
   try{return await query();}
   catch(error){if(!(error instanceof AdsPowerConnectionError))throw error;}

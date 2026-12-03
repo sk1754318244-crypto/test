@@ -121,6 +121,20 @@ export async function saveCategoryCache(output: URL, cache: CategoryCache): Prom
   await atomicJson(new URL(CACHE_FILE, output), cache);
 }
 
+/** Rank category names by historical hit frequency so classify checks high-yield categories first. */
+export function prioritizedCategoryNames(cache: CategoryCache): string[] {
+  const counts = new Map<string, number>();
+  for (const entry of Object.values(cache.by_name_shop)) {
+    if (entry.category) counts.set(entry.category, (counts.get(entry.category) || 0) + 1);
+  }
+  for (const entry of Object.values(cache.by_id)) {
+    if (entry.category) counts.set(entry.category, (counts.get(entry.category) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([name]) => name);
+}
+
 /**
  * Fill missing `category` fields on boards from known verified cache entries.
  * Never overwrites products that already have a category assigned.

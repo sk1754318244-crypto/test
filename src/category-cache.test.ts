@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { OfficialBoard, RankedProduct } from './ranking-model.ts';
-import { applyCachedCategories, loadCategoryCache, recordClassifiedBoards, saveCategoryCache } from './category-cache.ts';
+import { applyCachedCategories, loadCategoryCache, prioritizedCategoryNames, recordClassifiedBoards, saveCategoryCache } from './category-cache.ts';
 
 function product(overrides: Partial<RankedProduct> = {}): RankedProduct {
   return {
@@ -65,6 +65,7 @@ test('跨日类目缓存优先按 product_id 与唯一 name+shop 命中，同店
     const reloaded = await loadCategoryCache(root, 'SG');
     assert.equal(reloaded.by_id['1729000000001']?.category, '美妆个护');
     assert.equal(reloaded.by_name_shop['serum / cable usb\0shop b']?.category, '电脑和办公设备');
+    assert.deepEqual(prioritizedCategoryNames(reloaded), ['美妆个护', '手机和电子产品', '电脑和办公设备']);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
