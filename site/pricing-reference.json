@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-03T06:51:36.081Z",
+  "checked_at": "2026-12-05T00:20:33.270Z",
   "fx": {
     "base": "CNY",
     "quote": "SGD",
@@ -62,7 +62,13 @@
       "source_url": "https://api.frankfurter.dev/v2/rates?base=CNY&quotes=SGD,MYR,VND,THB,PHP"
     }
   },
-  "fx_errors": {},
+  "fx_errors": {
+    "SGD": "fetch failed",
+    "MYR": "fetch failed",
+    "VND": "fetch failed",
+    "THB": "fetch failed",
+    "PHP": "fetch failed"
+  },
   "freights": {
     "SG": {
       "market": "SG",
@@ -398,141 +404,122 @@
   },
   "freight_checks": {
     "SG": {
-      "status": "verified",
-      "attempted_at": "2026-12-03T06:51:03.175Z",
+      "status": "failed",
+      "attempted_at": "2026-12-05T00:09:54.738Z",
       "verified_at": "2026-12-03T06:51:13.468Z",
       "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN",
-      "source_hash": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485"
+      "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN\nCall log:\n  - navigating to \"https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN\", waiting until \"domcontentloaded\"\n"
     },
     "MY": {
-      "status": "verified",
-      "attempted_at": "2026-12-03T06:51:03.175Z",
+      "status": "failed",
+      "attempted_at": "2026-12-05T00:09:54.738Z",
       "verified_at": "2026-12-03T06:51:13.468Z",
       "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN",
-      "source_hash": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485"
+      "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN\nCall log:\n  - navigating to \"https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN\", waiting until \"domcontentloaded\"\n"
     },
     "VN": {
-      "status": "verified",
-      "attempted_at": "2026-12-03T06:51:03.175Z",
+      "status": "failed",
+      "attempted_at": "2026-12-05T00:09:54.738Z",
       "verified_at": "2026-12-03T06:51:13.468Z",
       "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN",
-      "source_hash": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485"
+      "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN\nCall log:\n  - navigating to \"https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN\", waiting until \"domcontentloaded\"\n"
     },
     "TH": {
-      "status": "verified",
-      "attempted_at": "2026-12-03T06:51:03.175Z",
+      "status": "failed",
+      "attempted_at": "2026-12-05T00:09:54.738Z",
       "verified_at": "2026-12-03T06:51:13.468Z",
       "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN",
-      "source_hash": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485"
+      "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN\nCall log:\n  - navigating to \"https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN\", waiting until \"domcontentloaded\"\n"
     },
     "PH": {
-      "status": "verified",
-      "attempted_at": "2026-12-03T06:51:03.175Z",
+      "status": "failed",
+      "attempted_at": "2026-12-05T00:09:54.738Z",
       "verified_at": "2026-12-03T06:51:13.468Z",
       "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN",
-      "source_hash": "fde1f0ddf0477d169321ace6c814a4ad4045b0ab3eba0b58d099bf0ca4bfc485"
+      "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN\nCall log:\n  - navigating to \"https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837847978411778&default_language=zh-CN\", waiting until \"domcontentloaded\"\n"
     }
   },
   "tax_checks": {
-    "VN": {
+    "SG": {
       "goods": {
-        "status": "verified",
-        "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-03T06:51:03.175Z",
-        "verified_at": "2026-12-03T06:51:06.474Z",
-        "source_url": "https://baochinhphu.vn/giam-thue-gia-tri-gia-tang-tu-01-7-2025-den-het-31-12-2026-10225070118590677.htm",
-        "source_hash": "9d56650aaf1788744e6de5814b3440d4a9b02daf210c0e9b23244c86a19d8ae1"
+        "status": "pending_review",
+        "attempted_at": "2026-12-05T00:09:54.739Z",
+        "verified_at": "2026-12-03T06:51:05.468Z",
+        "source_url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/gst-rate-change/gst-rate-change-for-business/gst-rate-on-imports-of-low-value-goods-and-b2c-imported-non-digital-services",
+        "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/gst-rate-change/gst-rate-change-for-business/gst-rate-on-imports-of-low-value-goods-and-b2c-imported-non-digital-services"
       },
       "service": {
-        "status": "verified",
-        "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "status": "pending_review",
+        "attempted_at": "2026-12-05T00:09:54.739Z",
+        "verified_at": "2026-12-02T00:03:53.426Z",
+        "source_url": "https://seller-sg.tiktok.com/university/essay?knowledge_id=2161524467910401",
+        "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://seller-sg.tiktok.com/university/essay?knowledge_id=2161524467910401"
+      }
+    },
+    "VN": {
+      "goods": {
+        "status": "pending_review",
+        "attempted_at": "2026-12-05T00:09:54.739Z",
+        "verified_at": "2026-12-03T06:51:06.474Z",
+        "source_url": "https://baochinhphu.vn/giam-thue-gia-tri-gia-tang-tu-01-7-2025-den-het-31-12-2026-10225070118590677.htm",
+        "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://baochinhphu.vn/giam-thue-gia-tri-gia-tang-tu-01-7-2025-den-het-31-12-2026-10225070118590677.htm"
+      },
+      "service": {
+        "status": "pending_review",
+        "attempted_at": "2026-12-05T00:09:54.739Z",
         "verified_at": "2026-12-03T06:51:13.436Z",
         "source_url": "https://seller.tiktokglobalshop.com/university/course?content_id=5200083516081922&default_language=zh-CN&learning_id=7523709561112321",
-        "source_hash": "bb1ba4c77cea4117ac4f45ec19aec537a3aff77b6dbdfefffec44f10b37e3909"
+        "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://seller.tiktokglobalshop.com/university/course?content_id=5200083516081922&default_language=zh-CN&learning_id=7523709561112321"
       }
     },
     "MY": {
       "goods": {
         "status": "pending_review",
-        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "attempted_at": "2026-12-05T00:09:54.739Z",
         "verified_at": "2026-12-02T00:03:26.539Z",
         "source_url": "https://mylvg.customs.gov.my/FAQ",
-        "message": "page.goto: net::ERR_CERT_DATE_INVALID at https://mylvg.customs.gov.my/FAQ"
+        "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://mylvg.customs.gov.my/FAQ"
       },
       "service": {
-        "status": "verified",
-        "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "status": "pending_review",
+        "attempted_at": "2026-12-05T00:09:54.739Z",
         "verified_at": "2026-12-03T06:51:13.437Z",
         "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=267361421920016",
-        "source_hash": "d23cf3f903fd97e7a51afab6b117291c3361177deaf9e544211724a5cd36b3d1"
+        "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://seller.tiktokglobalshop.com/university/essay?knowledge_id=267361421920016"
       }
     },
     "TH": {
       "goods": {
-        "status": "verified",
-        "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "status": "pending_review",
+        "attempted_at": "2026-12-05T00:09:54.739Z",
         "verified_at": "2026-12-03T06:51:06.275Z",
         "source_url": "https://www.rd.go.th/english/6043.html",
-        "source_hash": "b7e7439f514c1454c25bdb832e56c67fb95427ebdfc653cafa458f50a3e8d921"
+        "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://www.rd.go.th/english/6043.html"
       },
       "service": {
-        "status": "verified",
-        "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "status": "pending_review",
+        "attempted_at": "2026-12-05T00:09:54.739Z",
         "verified_at": "2026-12-03T06:51:13.452Z",
         "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837836855314177&identity=1",
-        "source_hash": "7d185b63f233b86a66d76b7e2d5d33f4ff1d2f3b15d8ba4e1b75d8d4c6308b60",
-        "related_sources": [
-          {
-            "url": "https://www.rd.go.th/english/6043.html",
-            "sha256": "b7e7439f514c1454c25bdb832e56c67fb95427ebdfc653cafa458f50a3e8d921"
-          }
-        ]
+        "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837836855314177&identity=1"
       }
     },
     "PH": {
       "goods": {
-        "status": "verified",
-        "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-03T06:51:03.175Z",
+        "status": "pending_review",
+        "attempted_at": "2026-12-05T00:09:54.739Z",
         "verified_at": "2026-12-03T06:51:21.326Z",
-        "source_url": "https://pheiti.dof.gov.ph/download/27th-msg-minutes-of-meeting/?wpdmdl=2843",
-        "source_hash": "944f0e92905ab0cbba6adaa8a62432776b0433abc4941b8406c0fb2d52b29f41"
-      },
-      "service": {
-        "status": "verified",
-        "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-03T06:51:03.175Z",
-        "verified_at": "2026-12-03T06:51:21.326Z",
-        "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837836855379713",
-        "source_hash": "1a2cb5764e232a064484b95c162d5a1e42b2e3ea3080f7f079955020f11384ac",
-        "related_sources": [
-          {
-            "url": "https://pheiti.dof.gov.ph/download/27th-msg-minutes-of-meeting/?wpdmdl=2843",
-            "sha256": "944f0e92905ab0cbba6adaa8a62432776b0433abc4941b8406c0fb2d52b29f41"
-          }
-        ]
-      }
-    },
-    "SG": {
-      "goods": {
-        "status": "verified",
-        "parser_version": "daily-tax-v1",
-        "attempted_at": "2026-12-03T06:51:03.175Z",
-        "verified_at": "2026-12-03T06:51:05.468Z",
-        "source_url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/gst-rate-change/gst-rate-change-for-business/gst-rate-on-imports-of-low-value-goods-and-b2c-imported-non-digital-services",
-        "source_hash": "774cf0c16ddcab06084147d8f5a224ec588e2383c85b4ae5e1607ed99985b481"
+        "source_url": "https://customs.gov.ph/estimator/",
+        "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://pheiti.dof.gov.ph/download/27th-msg-minutes-of-meeting/?wpdmdl=2843"
       },
       "service": {
         "status": "pending_review",
-        "attempted_at": "2026-12-03T06:51:03.175Z",
-        "verified_at": "2026-12-02T00:03:53.426Z",
-        "source_url": "https://seller-sg.tiktok.com/university/essay?knowledge_id=2161524467910401",
-        "message": "locator.count: Target page, context or browser has been closed"
+        "attempted_at": "2026-12-05T00:09:54.739Z",
+        "verified_at": "2026-12-03T06:51:21.326Z",
+        "source_url": "https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837836855379713",
+        "message": "page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://seller.tiktokglobalshop.com/university/essay?knowledge_id=6837836855379713"
       }
     }
-  }
+  },
+  "fx_error": "fetch failed"
 }
