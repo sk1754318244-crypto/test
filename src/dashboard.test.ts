@@ -15,6 +15,7 @@ import type { OfficialBoard } from "./ranking-model.ts";
 import { pendingSummary, reusableSummary, writeRefreshState } from "./refresh-state.ts";
 import { saveLatestReport, saveRefreshReport } from "./refresh-report.ts";
 import { composeAnalysis, decodeAnalysis } from "./model-analysis.ts";
+import { marketsNeedingSummary } from "./summary-retry.ts";
 import { sellerCenterUrl, sellerOnlyReport, shouldCollectDetails } from "./seller-scope.ts";
 
 test("Qwen3兼容格式仅用于确认过的本机权重，并隔离外部文本中的角色分隔符",async()=>{
@@ -214,4 +215,87 @@ test("结构化分析初次失败后，重试自动放宽输出上限并切至 j
   assert.equal(seen[0]!.num_predict,2048);
   assert.equal(seen[1]!.format,"json");
   assert.equal(seen[1]!.num_predict,3072);
+});
+
+test("decodeAnalysis 支持包装对象解包与单字符串建议规范化，qwen3 缺失字段重试同样扩至 3072",async()=>{
+  const r=fixture();
+  const wrappedAnalysis=JSON.stringify({
+    analysis:{
+      category_focus:"none",
+      category_reason:"建议结合样本结构观察主力类目表现。",
+      product_focus:"7d-product-1",
+      product_reason:"该商品位于样本前列，可重点核对货盘结构。",
+      actions:"建议核对利润、库存与供货周期。",
+    },
+  });
+  const decoded=decodeAnalysis(wrappedAnalysis,r);
+  assert.equal(decoded.product_focus,"7d-product-1");
+  assert.deepEqual(decoded.actions,["建议核对利润、库存与供货周期。"]);
+  assert.throws(()=>decodeAnalysis(JSON.stringify({content:{category_focus:"none",category_reason:"销量达到100件",product_focus:"none",product_reason:"ok",actions:["x"]}}),r));
+
+  const seen:Array<{format:unknown;num_predict:number}>=[];
+  const qwenFetcher:typeof fetch=async(input,init)=>{
+    const path=new URL(String(input)).pathname;
+    if(path==="/api/show")return Response.json({details:{family:"qwen3"}});
+    const body=JSON.parse(String(init?.body));
+    seen.push({format:body.format,num_predict:body.options.num_predict});
+    if(seen.length===1){
+      return Response.json({done:true,done_reason:"stop",response:JSON.stringify({category_focus:"none",category_reason:"结构集中于头部类目，分布较为明显。",product_focus:"none"})});
+    }
+    return Response.json({done:true,done_reason:"stop",response:wrappedAnalysis});
+  };
+  const retried=await generateSummary(r,{env:{OLLAMA_PROMPT_FORMAT:"qwen3"},retryDelayMs:0,fetcher:qwenFetcher});
+  assert.equal(retried.status,"ok");
+  assert.equal(seen.length,2);
+  assert.equal(typeof seen[0]!.format,"object");
+  assert.equal(seen[0]!.num_predict,2048);
+  assert.equal(seen[1]!.format,"json");
+  assert.equal(seen[1]!.num_predict,3072);
+});
+
+test("marketsNeedingSummary 只筛选总榜完整且缺少 AI 日报的国家并支持单国与强制重算",()=>{
+  const base=fixture();
+  const okReport:RankingReport={...base,market:"SG",daily_summary:{...pendingSummary(base),status:"ok",text:"已完成"}};
+  const myMissing:RankingReport={...base,market:"MY",daily_summary:{...pendingSummary(base),status:"unavailable",error:"结构化失败"}};
+  const vnIncomplete:RankingReport={...base,market:"VN",coverage:{official_boards_complete:false},daily_summary:{...pendingSummary(base),status:"unavailable"}};
+  const thFailed:RankingReport={...base,market:"TH",failure:"采集超时",daily_summary:{...pendingSummary(base),status:"unavailable"}};
+  const snapshots=[
+    {market:"SG",report:okReport},
+    {market:"MY",report:myMissing},
+    {market:"VN",report:vnIncomplete},
+    {market:"TH",report:thFailed},
+    {market:"PH",report:null},
+  ];
+  assert.deepEqual(marketsNeedingSummary(snapshots),["MY"]);
+  assert.deepEqual(marketsNeedingSummary(snapshots,{market:"SG"}),[]);
+  assert.deepEqual(marketsNeedingSummary(snapshots,{market:"SG",force:true}),["SG"]);
+  assert.deepEqual(marketsNeedingSummary(snapshots,{force:true}),["SG","MY"]);
+});
+
+test("Schema 切至 json 后若因带入数字/周期词被拒，支持再执行一次无数字内容纠偏重试",async()=>{
+  const r=fixture();
+  let chatCalls=0;
+  const prompts:string[]=[];
+  const fetcher:typeof fetch=async(input,init)=>{
+    const path=new URL(String(input)).pathname;
+    if(path==="/api/show")return Response.json({details:{family:"qwen3"}});
+    chatCalls++;
+    const body=JSON.parse(String(init?.body));
+    prompts.push(body.prompt);
+    assert.equal(body.options.num_predict,chatCalls===1?2048:3072);
+    if(chatCalls===1){
+      assert.equal(typeof body.format,"object");
+      return Response.json({done:true,done_reason:"stop",response:"抱歉，暂时无法返回符合结构的 JSON 内容，需要额外解释。"});
+    }
+    assert.equal(body.format,"json");
+    if(chatCalls===2){
+      return Response.json({done:true,done_reason:"stop",response:JSON.stringify({category_focus:"none",category_reason:"该类目在7天窗口样本中较为集中。",product_focus:"7d-product-1",product_reason:"iPhone 18 Pro表现突出。",actions:["核对新品货盘与库存。"]})});
+    }
+    return Response.json({done:true,done_reason:"stop",response:modelAnswer()});
+  };
+  const summary=await generateSummary(r,{env:{OLLAMA_PROMPT_FORMAT:"qwen3"},retryDelayMs:0,fetcher});
+  assert.equal(summary.status,"ok");
+  assert.equal(chatCalls,3);
+  assert.match(prompts[1]!,/短期窗口.*月度榜单/);
+  assert.match(prompts[2]!,/不得包含“7”/);
 });

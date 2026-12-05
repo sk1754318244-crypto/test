@@ -1,5 +1,16 @@
 import { open, readFile, stat, unlink } from "node:fs/promises";
 
+export async function isLockActive(lockPath: URL): Promise<boolean> {
+  try {
+    const pid = JSON.parse(await readFile(lockPath, "utf8")).pid;
+    if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+    try { process.kill(pid, 0); return true; }
+    catch (error) { return (error as NodeJS.ErrnoException).code !== "ESRCH"; }
+  } catch {
+    return false;
+  }
+}
+
 export async function acquireRunLock(path: URL) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try { return await open(path, "wx", 0o600); }

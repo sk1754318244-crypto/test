@@ -28,6 +28,7 @@
     "web": "node --env-file-if-exists=.env.local src/server.ts",
     "pricing:refresh": "node --env-file-if-exists=.env.local src/pricing-refresh.ts",
     "dashboard": "node --env-file-if-exists=.env.local src/dashboard.ts",
+    "summary:retry": "node --env-file-if-exists=.env.local src/summary-retry.ts",
     "schedule:install": "node src/schedule.ts install",
     "schedule:status": "node src/schedule.ts status",
     "schedule:remove": "node src/schedule.ts remove",

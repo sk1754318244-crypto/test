@@ -2,7 +2,7 @@ import {mkdir,readFile,unlink} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {MARKETS,marketOutput,rankingsRoot,assertMarketSnapshot} from './markets.ts';
-import {acquireRunLock} from './run-lock.ts';
+import {acquireRunLock, isLockActive} from './run-lock.ts';
 import {acquireReportLocks} from './report-lock.ts';
 import {translationCache,detailCache,translateBatch,translateTitleParts,attachProductDetails,titleKey,usableTranslation,safeImageUrl,safeImageData} from './product-details.ts';
 import type {Translation} from './product-details.ts';
@@ -20,16 +20,6 @@ export function translationBatchNote(options:{canPublish:boolean;gained:number;p
  return options.publishCode?'本轮发布未完成，但已保留本地译名并继续后台补译。':'本批已发布；剩余译名将自动续补。';
 }
 
-async function isLockActive(lockPath: URL): Promise<boolean> {
- try {
-  const pid = JSON.parse(await readFile(lockPath, 'utf8')).pid;
-  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; }
-  catch (error) { return (error as NodeJS.ErrnoException).code !== 'ESRCH'; }
- } catch {
-  return false;
- }
-}
 export async function isCollectorBusy(root = rankingsRoot, markets = MARKETS.map(m => m.code)): Promise<boolean> {
  try {
   const s = JSON.parse(await readFile(new URL('automation-status.json', root), 'utf8'));

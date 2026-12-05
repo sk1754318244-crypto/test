@@ -51,12 +51,32 @@ export function extractJsonObject(text: string): unknown {
   throw new Error("模型未返回有效的结构化分析，请重试。");
 }
 
+function unwrapAnalysisObject(raw: unknown): Record<string, unknown> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  if ("category_focus" in record || "product_focus" in record) return record;
+  for (const wrapper of ["analysis", "content", "data", "result"]) {
+    const inner = record[wrapper];
+    if (inner && typeof inner === "object" && !Array.isArray(inner)) return inner as Record<string, unknown>;
+  }
+  return record;
+}
+
 export function decodeAnalysis(text: string, report: RankingReport): Analysis {
-  const value = extractJsonObject(text) as Analysis;
+  const extracted = unwrapAnalysisObject(extractJsonObject(text));
+  const rawActions = extracted?.actions;
+  const actions = Array.isArray(rawActions)
+    ? rawActions.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map(item => item.trim())
+    : typeof rawActions === "string" && rawActions.trim()
+      ? [rawActions.trim()]
+      : null;
+  const value = extracted && actions ? { ...extracted, actions } as Analysis : null;
   const context=analysisContext(report);
   if (!value || !["none",...context.category_choices.map(c=>c.id)].includes(value.category_focus) || !["none",...context.product_choices.map(p=>p.id)].includes(value.product_focus) || typeof value.category_reason!=="string" || typeof value.product_reason!=="string" || !Array.isArray(value.actions) || value.actions.length<1 || value.actions.length>3) throw new Error("模型未返回完整的分析字段，请重试。");
   for (const sentence of [value.category_reason,value.product_reason,...value.actions]) {
-    if (typeof sentence!=="string" || !sentence.trim() || sentence.length>600 || /[0-9０-９$%％]|百分之|[零一二三四五六七八九十百千万亿]+(?:件|元|美元|成)/.test(sentence)) throw new Error("模型未按要求提供定性解读；数量与金额由程序统计，请重试。");
+    if (typeof sentence!=="string" || !sentence.trim() || sentence.length>600) throw new Error("模型未按要求提供定性解读；数量与金额由程序统计，请重试。");
+    const bad=sentence.match(/(?:[0-9０-９$%％]+|百分之|[零一二三四五六七八九十百千万亿]+(?:件|元|美元|成))/);
+    if (bad) throw new Error(`模型未按要求提供定性解读（不得包含“${bad[0]}”等数字或金额词）；数量与金额由程序统计，请重试。`);
   }
   return value;
 }
