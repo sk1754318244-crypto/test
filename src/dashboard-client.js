@@ -6,6 +6,31 @@ const money = x => x == null ? '未知' : x >= 10000 ? (x/10000).toFixed(2)+'万
 const range = (low,high) => low == null || high == null ? '区间未完整读取' : '$'+money(low)+'–'+money(high);
 const sellerOnly=report.data_scope==='seller_center_only';
 const sellerSourceUrl=currentMarket.source;
+const mobileRail=matchMedia('(max-width: 900px)');
+function setRail(open) {
+  const mobile=mobileRail.matches;
+  document.body.classList.toggle('compact',!mobile && !open);
+  document.body.classList.toggle('drawer',mobile && open);
+  $('rail-toggle').setAttribute('aria-expanded',String(open));
+  $('rail').inert=mobile && !open;
+  if(mobile && open)$('rail').querySelector('a[aria-current]')?.focus();
+  document.querySelector('main').inert=mobile && open;
+  document.querySelector('.topbar').inert=mobile && open;
+}
+function initRail(){
+  let expanded=true;
+  try{expanded=localStorage.getItem('yq-rail')!=='compact';}catch{}
+  setRail(!mobileRail.matches && expanded);
+}
+$('rail-toggle').addEventListener('click',()=>{
+  const open=$('rail-toggle').getAttribute('aria-expanded')!=='true';
+  setRail(open);
+  if(!mobileRail.matches)try{localStorage.setItem('yq-rail',open?'open':'compact');}catch{}
+});
+$('shade').addEventListener('click',()=>{setRail(false);$('rail-toggle').focus();});
+$('rail').addEventListener('click',e=>{if(mobileRail.matches && e.target.closest('a'))setRail(false);});
+document.addEventListener('keydown',e=>{if(e.key==='Escape' && document.body.classList.contains('drawer'))$('shade').click();});
+mobileRail.addEventListener('change',initRail);
 const marketSelect=$('market-select');
 function syncMarketSelection(){const option=[...marketSelect.options].find(o=>o.dataset.market===currentMarket.code);if(option)marketSelect.value=option.value;document.querySelectorAll('[data-market-chip]').forEach(btn=>{const active=btn.dataset.marketChip===currentMarket.code;btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));});}
 syncMarketSelection();addEventListener('pageshow',syncMarketSelection);
@@ -23,6 +48,7 @@ if(['http:','https:'].includes(location.protocol)){
 const deferredAssets=typeof lazyAssets==='undefined'?null:lazyAssets;
 let wantedPeriod=new URLSearchParams(location.search).get('period')==='30'?30:7;
 let period=deferredAssets?7:wantedPeriod, view = 'official', selectedCategory = '', section = 'listings', dashboardView = 'overview', factText = '', liveRefreshState = null, tableHeaders = [], tableRows = [], tableLinks = [];
+initRail();
 const pageSize=20;
 let tablePage=0, displayedProducts=[];
 let filterRating=0, filterCtr=0, sortBy='rank', sortDir='asc';
@@ -71,8 +97,9 @@ function renderSection(event) {
     const selected=button.dataset.dashboardTab===dashboardView;
     button.setAttribute('aria-selected',String(selected));button.classList.toggle('active',selected);button.tabIndex=selected?0:-1;
   });
+  $('page-title').textContent=section==='pricing'?'定价计算器':isDashboard?'数据大盘':'商品榜单';
   document.title='远擎电商数据管理 · '+currentMarket.name+' · '+(section==='pricing'?'定价计算器':isDashboard?'数据大盘':'商品榜单');
-  document.querySelectorAll('a[data-section]').forEach(a=>{if(a.dataset.section===section)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+  document.querySelectorAll('a[data-section]').forEach(a=>{if(a.dataset.section===(isDashboard && dashboardView!=='overview'?'dashboard/'+dashboardView:section))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
   render();
   if(section!=='pricing' && wantedPeriod!==period)selectPeriod(wantedPeriod);
   if($('board-load-status'))$('board-load-status').hidden=section==='pricing' || !$('board-load-status').textContent;
@@ -120,7 +147,9 @@ function categories() { return report.category_boards.find(b => b.period_days ==
 function analytics() { return report.dashboard?.periods.find(p => p.days === period); }
 function localDay() { return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()); }
 function freshness() {
-  $('freshness').textContent = freshnessMessages(report, localDay(), liveRefreshState).join(' ');
+  const messages=freshnessMessages(report,localDay(),liveRefreshState);
+  $('status-detail').textContent=messages.join(' ');
+  $('freshness').textContent=messages.map(text=>text.includes('尚非今日')?'当前为 '+report.report_date+' 快照':text.includes('最近一次采集未完成')?'最近一次采集未完成':text.includes('缺失字段')?'部分字段缺失，详见采集质量':text).join(' · ');
 }
 $('meta').textContent = '数据采集日 '+report.report_date+' · 数据采集完成于 '+(typeof beijingTimestamp==='function'?beijingTimestamp(report.generated_at):new Date(report.generated_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}))+'（北京时间）';
 $('footer-date').textContent = '数据日期 '+report.report_date;
@@ -136,6 +165,8 @@ let checkingRefresh=false, reloadTimer=null, updateAvailable=false;
 function pricingPreventsReload() { return section==='pricing' || document.body.dataset.pricingEditing==='true'; }
 function requestReportReload() {
   updateAvailable=true;
+  $('update-alert').hidden=false;
+  $('update-alert').textContent=pricingPreventsReload()?'检测到更新，已暂停自动刷新以保留定价输入。':'正在加载最新数据…';
   if(pricingPreventsReload()){
     refreshLabel.textContent=scheduleLabel+' 检测到新榜单或总结；为保留定价输入，已暂停自动重载。手动刷新会清空输入并加载新数据。';
     return;
@@ -159,7 +190,7 @@ async function checkRefresh() {
     if(!response.ok)throw new Error();
     const {username,role,state,version}=await response.json();
     if(typeof username!=='string')return;
-    $('account-name').textContent=role==='admin'?'管理员：'+username+' · 已保持登录':'已登录：'+username;
+    $('account-name').textContent=role==='admin'?'管理员 · '+username:username;
     $('account-tools').hidden=false;
     if(!trackReport)return;
     if(state) {
@@ -200,7 +231,7 @@ function drawTree() {
   container.replaceChildren();
   if (!valid.length) { container.textContent='当前没有可绘制的类目数据，请切换面积指标或完成类别采集。'; return; }
   const map=new Map(valid.map(g=>[g.key,g]));
-  const palette=['#443EAA','#534CE0','#635BFF','#7871FA','#5A52C8','#393399'];
+  const palette=['#1d1d1f','#3a3a3c','#525256','#6e6e73','#2c2c2e','#86868b'];
   for (const r of treemap(valid,rect.width,rect.height)) {
     const g=map.get(r.key), tile=document.createElement('button');
     tile.className='tile'+(selectedCategory===g.category?' selected':'')+(r.width<155 || r.height<100?' compact':'')+(r.width<55 || r.height<45?' tiny':'');
@@ -266,7 +297,17 @@ function syncDisplayModeButtons() {
     btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));
   });
 }
+$('show-filters').addEventListener('click',()=>{
+  const show=$('show-filters').getAttribute('aria-expanded')!=='true';
+  $('show-filters').setAttribute('aria-expanded',String(show));
+  $('list-filter-bar').classList.toggle('expanded',show);
+});
+function priceLabel(value){
+  const ends=String(value || '未知').split(' ~ ');
+  return ends.length===2 && ends[0]===ends[1]?ends[0]:ends.join(' ~ ');
+}
 function drawTable() {
+  $('show-filters').hidden=view!=='official';
   if (sellerOnly && !['official','categories'].includes(view)) view='official';
   tableLinks=[];
   displayedProducts=[];
@@ -288,6 +329,7 @@ function drawTable() {
     if($('filter-sort'))$('filter-sort').value=sortBy+':'+sortDir;
     const hasFilter=!!selectedCategory || !!query || filterRating>0 || filterCtr>0 || sortBy!=='rank' || sortDir!=='asc';
     if($('reset-list-filters'))$('reset-list-filters').hidden=!hasFilter;
+    $('show-filters').classList.toggle('applied',hasFilter);
     $('table-note').textContent='近 '+period+' 天'+(sellerOnly?'卖家中心':'官方')+'热卖榜；支持按价格、GMV 下界、点击率及评分筛选排序；GMV、点击次数和点击率保留原文区间，不推算销量。';
   } else if(view==='categories'){
     tableHeaders=['商品数排名','一级类目','上榜商品数','样本 GMV 区间（源站 $）','最好源站排名'];
@@ -305,6 +347,7 @@ function drawTable() {
     $('table-note').textContent='累计计数与 '+period+' 天前同商品观测值的差，仅排序有基线的候选；不是官方期间销量。';
   }
   const headCells=tableHeaders.map((h,idx)=>{
+    if(view==='official')h=['排名','商品信息','价格','GMV ($)','点击次数','点击率','店铺','类目','评分'][idx];
     const spec=sortableColumns[idx];
     if(!spec)return '<th scope="col">'+esc(h)+'</th>';
     const [key,defDir]=spec, active=sortBy===key;
@@ -364,9 +407,9 @@ function drawTablePage() {
       const rankClass=view==='official'&&rankNum>=1&&rankNum<=3?'rank-badge rank-'+rankNum:'rank-badge';
       const thumb=renderThumb(product);
       const metricsHtml=view==='official'
-        ? '<div><span>价格</span><strong>'+esc(product.price_range || '未知')+'</strong></div><div><span>GMV</span><strong class="metric-pill metric-gmv">'+esc(product.gmv_text || '未知')+'</strong></div><div><span>点击率</span><strong class="metric-pill metric-ctr">'+esc(product.ctr_text || '未知')+'</strong></div><div><span>点击次数</span><strong>'+esc(product.clicks_text || '未知')+'</strong></div><div><span>评分</span><strong class="rating-pill">'+(!product.rating||product.rating==='0'||product.rating==='未知'?'—':'★ '+esc(product.rating))+'</strong></div>'
+        ? '<div><span>价格</span><strong>'+esc(priceLabel(product.price_range))+'</strong></div><div><span>GMV</span><strong class="metric-pill metric-gmv">'+esc(product.gmv_text || '未知')+'</strong></div><div><span>点击率</span><strong class="metric-pill metric-ctr">'+esc(product.ctr_text || '未知')+'</strong></div><div><span>点击次数</span><strong>'+esc(product.clicks_text || '未知')+'</strong></div><div><span>评分</span><strong class="rating-pill">'+(!product.rating||product.rating==='0'||product.rating==='未知'?'—':'★ '+esc(product.rating))+'</strong></div>'
         : tableHeaders.slice(2,5).map((label,idx)=>'<div><span>'+esc(label)+'</span><strong>'+esc(r[idx+2])+'</strong></div>').join('');
-      return '<article class="product-card"><div class="product-card-head"><div class="rank-image"><span class="'+rankClass+'">'+esc(r[0])+'</span>'+thumb+'</div><div class="product-card-titles"><button type="button" class="product-name" data-name-index="'+i+'" data-translation="'+esc(product.name_zh)+'" aria-haspopup="dialog" aria-controls="product-detail">'+esc(product.name)+'</button>'+(product.name_zh?'<p class="product-card-zh">'+esc(product.name_zh)+'</p>':'')+'</div></div><div class="product-card-metrics">'+metricsHtml+'</div><div class="product-card-foot"><div class="product-card-tags"><span class="cat-pill">'+esc(product.category || '未归类')+'</span><span class="muted">'+esc(product.shop || '')+'</span></div>'+(view==='official'?'<button type="button" class="quiet card-calc-btn" data-calc-index="'+i+'">去定价计算器按'+esc(currentMarket.name)+'站试算</button>':'')+'</div></article>';
+      return '<article class="product-card"><div class="product-card-head"><div class="rank-image"><span class="'+rankClass+'">'+esc(r[0])+'</span>'+thumb+'</div><div class="product-card-titles"><button type="button" class="product-name" data-name-index="'+i+'" data-translation="'+esc(product.name_zh)+'" aria-haspopup="dialog" aria-controls="product-detail">'+esc(product.name)+'</button>'+(product.name_zh && product.name_zh!==product.name?'<p class="product-card-zh">'+esc(product.name_zh)+'</p>':'')+'</div></div><div class="product-card-metrics">'+metricsHtml+'</div><div class="product-card-foot"><div class="product-card-tags"><span class="cat-pill">'+esc(product.category || '未归类')+'</span><span class="muted">'+esc(product.shop || '')+'</span></div>'+(view==='official'?'<button type="button" class="quiet card-calc-btn" data-calc-index="'+i+'">定价试算</button>':'')+'</div></article>';
     }).join('');
   }else{
     if(wrap)wrap.hidden=false;
@@ -382,12 +425,17 @@ function drawTablePage() {
         }
         if(product && j===1){
           const zhCue=product.name_zh?'<span class="zh-cue" title="悬停查看中文译名">译</span>':'';
-          const calcBtn=view==='official'?'<button type="button" class="quiet row-calc-btn" data-calc-index="'+i+'" title="去定价计算器按'+esc(currentMarket.name)+'站试算">按'+esc(currentMarket.name)+'站试算</button>':'';
+          const calcBtn=view==='official'?'<button type="button" class="quiet row-calc-btn" data-calc-index="'+i+'" title="去定价计算器按'+esc(currentMarket.name)+'站试算">定价试算</button>':'';
           const metaRow=zhCue||calcBtn?'<div class="product-title-actions">'+zhCue+calcBtn+'</div>':'';
           return '<td class="product-title-cell"><button type="button" class="product-name" data-name-index="'+i+'" data-translation="'+esc(product.name_zh)+'" aria-haspopup="dialog" aria-controls="product-detail">'+esc(c)+'</button>'+metaRow+'</td>';
         }
+        if(product && view==='official' && j===2){
+          const ends=priceLabel(c).split(' ~ ');
+          return '<td class="price">'+esc(ends[0])+(ends.length===2 && ends[1]!==ends[0]?'<br>~ '+esc(ends[1]):'')+'</td>';
+        }
         if(product && view==='official' && j===3)return '<td><span class="metric-pill metric-gmv">'+esc(c)+'</span></td>';
         if(product && view==='official' && j===5)return '<td><span class="metric-pill metric-ctr">'+esc(c)+'</span></td>';
+        if(product && view==='official' && j===6)return '<td><span class="shop" title="'+esc(c)+'">'+esc(c)+'</span></td>';
         if(product && view==='official' && j===7)return '<td><span class="cat-pill">'+esc(c)+'</span></td>';
         if(product && view==='official' && j===8)return '<td><span class="rating-pill">'+(c==='0'||c==='未知'?'—':'★ '+esc(c))+'</span></td>';
         return '<td>'+esc(c)+'</td>';
@@ -455,11 +503,19 @@ function changeTablePage(step) {
   if(container){container.scrollTop=0;container.scrollIntoView({block:'nearest'});}
 }
 function resetTable() {tablePage=0;drawTable();}
+function renderSummary(b) {
+  $('total-count').textContent=num(b?.products.length || 0);
+  $('total-shops').textContent=num(new Set((b?.products || []).map(p=>p.shop).filter(Boolean)).size);
+  $('total-cats').textContent=categories()?num(categories().categories.length):'—';
+  const changes=analytics()?.changes, moves=$('total-moves');
+  moves.title=changes?.available?'与 '+report.dashboard.previous_date+' 有效快照对比':'缺少可比快照';
+  moves.innerHTML=changes?.available?'<span class="added">↑ '+esc(num(changes.added))+'</span><small>新上榜</small><span class="removed">↓ '+esc(num(changes.removed))+'</span><small>退出</small>':'—';
+}
 function render() {
   const b=board();
   $('window').textContent=b ? b.start_date+' 至 '+b.end_date+' · UTC 统计窗口' : '没有该窗口数据';
   if(section==='dashboard'){drawStats();drawTree();drawFacts();}
-  if(section==='listings')drawTable();
+  if(section==='listings'){renderSummary(b);drawTable();}
   document.querySelectorAll('[data-period]').forEach(b=>{b.classList.toggle('active',Number(b.dataset.period)===period);b.setAttribute('aria-pressed',String(Number(b.dataset.period)===period));});
 }
 document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click',()=>selectPeriod(Number(b.dataset.period))));
