@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { minifyCss, minifyJs } from "./minify.ts";
 import { treemap } from "./dashboard-layout.ts";
 import { calculatePricing, migratePricingDiscount,migratePricingTemplate } from "./pricing-model.ts";
 import { pricingPanel } from "./pricing-panel.ts";
@@ -7,7 +8,7 @@ import { quoteFreight } from "./freight-model.ts";
 import {MARKETS,marketInfo,marketPage,marketNavigationUrl} from './markets.ts';
 import {needsPublishedReload,beijingTimestamp} from './publication-model.ts';
 import {marketGMVEstimate} from './market-gmv.ts';
-import {filterAndSortProducts,freshnessMessages} from './ranking-client-model.ts';
+import {filterAndSortProducts,freshnessMessages,parseMetricLowerBound} from './ranking-client-model.ts';
 
 // 离线单文件：样式、交互、数据均嵌入；无 CDN，无浏览器内 AI 密钥。
 const readReference=(path:string)=>{try{return JSON.parse(readFileSync(new URL(path,import.meta.url),"utf8"));}catch{return null;}};
@@ -15,10 +16,10 @@ export function pricingPayload(reference?:unknown) {
   return {markets:MARKETS,taxes:readReference('../data/tax-policies.json'),reference:reference ?? readReference("../output/rankings/pricing-reference.json"),freights:Object.fromEntries(MARKETS.map(m=>[m.code,readReference(`../data/${m.slug}-freight-rate.json`)]))};
 }
 export function dashboardResources() {
-  const css=["dashboard.css","pricing.css"].map(file=>readFileSync(new URL(file,import.meta.url),"utf8")).join("\n");
-  const helpers=[needsPublishedReload,beijingTimestamp,marketNavigationUrl,treemap,calculatePricing,quoteFreight,migratePricingDiscount,migratePricingTemplate,filterAndSortProducts,freshnessMessages];
+  const css=minifyCss(["dashboard.css","pricing.css"].map(file=>readFileSync(new URL(file,import.meta.url),"utf8")).join("\n"));
+  const helpers=[needsPublishedReload,beijingTimestamp,marketNavigationUrl,treemap,calculatePricing,quoteFreight,migratePricingDiscount,migratePricingTemplate,parseMetricLowerBound,filterAndSortProducts,freshnessMessages];
   const client=["product-tooltip.js","product-modal.js","dashboard-client.js","pricing-client.js"].map(file=>readFileSync(new URL(file,import.meta.url),"utf8")).join("\n");
-  return {css,script:helpers.map(fn=>`const ${fn.name}=${fn.toString()};`).join("\n")+"\n"+client};
+  return {css,script:minifyJs(helpers.map(fn=>`const ${fn.name}=${fn.toString()};`).join("\n")+"\n"+client)};
 }
 type ReportOptions = {assets?:{css:string;script:string;pricing:string;board30:string};staticSite?:boolean; pricingReference?:unknown; marketGMVReference?:unknown};
 export function reportHtml(report:unknown,options:ReportOptions={}) {

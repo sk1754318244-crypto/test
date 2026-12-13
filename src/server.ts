@@ -14,7 +14,7 @@ const port=8765;
 const authDb=localAuth();
 let job:{status:string;step:string;market?:string;question?:string;result?:unknown;error?:string;started_at?:string;completed_at?:string}={status:"idle",step:"等待联网检索"};
 try{const saved=JSON.parse(await readFile(new URL("freight-research.json",output),"utf8"));if(saved.status==="ok"&&saved.result?.model&&!String(saved.result.model).includes(":cloud"))job=saved;}catch{}
-const types:Record<string,string>={".html":"text/html; charset=utf-8",".json":"application/json; charset=utf-8",".jpg":"image/jpeg",".png":"image/png",".csv":"text/csv; charset=utf-8",".md":"text/plain; charset=utf-8",".xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"};
+const types:Record<string,string>={".html":"text/html; charset=utf-8",".json":"application/json; charset=utf-8",".jpg":"image/jpeg",".png":"image/png",".webp":"image/webp",".woff2":"font/woff2",".csv":"text/csv; charset=utf-8",".md":"text/plain; charset=utf-8",".xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"};
 const server=createServer(async(req,res)=>{
   const json=(status:number,data:unknown)=>{res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(data));};
   try {
@@ -25,6 +25,7 @@ const server=createServer(async(req,res)=>{
     const gate=await authGate(authRequest,{AUTH_DB:authDb,LOCAL_DEV:true,LOCAL_REPORTS:true,ASSETS:{fetch:async request=>{
       const path=new URL(request.url).pathname;
       if(path==='/login.html')return new Response(request.method==='HEAD'?null:await readFile(new URL('./login.html',import.meta.url),'utf8'),{headers:{'Content-Type':'text/html; charset=utf-8'}});
+      if(path==='/fonts/instrument.woff2'||path==='/fonts/geistmono.woff2')return new Response(request.method==='HEAD'?null:await readFile(new URL('../assets'+path,import.meta.url)),{headers:{'Content-Type':'font/woff2'}});
       if(!/^\/(?:markets\/(?:MY|VN|TH|PH)\/)?(?:version|refresh-status)\.json$/.test(path))return new Response(null,{status:404});
       return new Response(await readFile(new URL(path.slice(1),output),'utf8'),{headers:{'Content-Type':'application/json'}});
     }}});

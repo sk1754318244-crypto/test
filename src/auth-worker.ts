@@ -109,6 +109,12 @@ export async function authGate(request:Request,env:AuthEnv):Promise<Response|nul
   if(await session(request,db,now,local))return secured(new Response(null,{status:303,headers:{Location:'/'}}));
   return secured(await env.ASSETS.fetch(new Request(new URL('/login.html',url),{method:request.method})));
  }
+ if(path==='/fonts/instrument.woff2' || path==='/fonts/geistmono.woff2'){
+  if(!['GET','HEAD'].includes(request.method))return json(405,{error:'请求方式不支持。'},{Allow:'GET, HEAD'});
+  const font=secured(await env.ASSETS.fetch(new Request(new URL(path,url),{method:request.method})));
+  if(font.status===200)font.headers.set('Cache-Control','public, max-age=31536000, immutable');
+  return font;
+ }
  const user=await session(request,db,now,local);
  if(path==='/api/auth/session'){
   if(!user)return json(401,{error:'请先登录。'});

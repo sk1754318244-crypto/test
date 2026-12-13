@@ -169,7 +169,33 @@ if(command==='check'){
       else if(resumeCategories){options.push('--resume-categories');if(args.includes('--force-categories'))options.push('--force-categories');}
       else if(resumeToday)options.push('--resume-today');
       else if(skipCategories)options.push('--skip-categories');
-      const result=await run('src/daily-run.ts',options);
+      let result=await run('src/daily-run.ts',options);
+      if(!interrupted&&!rankingsOnly&&!resumeCategories&&result.code!==0){
+        const maxAutoResume=2;
+        for(let retryRound=1;retryRound<=maxAutoResume&&!interrupted&&result.code!==0;retryRound++){
+          let incomplete:string[]=[];
+          try{
+            const batch=JSON.parse(await readFile(new URL('parallel-status.json',rankingsRoot),'utf8')) as {markets?:{market:string;phase:string;error?:string}[]};
+            incomplete=(batch.markets||[])
+              .filter(m=>(markets as string[]).includes(m.market) && m.phase!=='complete' && !/验证|登录|限流|captcha|verify|401|403|429/i.test(m.error||''))
+              .map(m=>m.market);
+          }catch{}
+          if(!incomplete.length)break;
+          await update({phase:'collecting',step:`第 ${retryRound}/${maxAutoResume} 次自动补采未完成国家：${incomplete.join('、')}`});
+          await delay(10000);
+          for(const m of incomplete){
+            if(interrupted)break;
+            const retryOpts=['--resume-today','--market='+m];
+            if(args.includes('--no-enrichment'))retryOpts.push('--no-enrichment');
+            if(skipCategories)retryOpts.push('--skip-categories');
+            await run('src/daily-run.ts',retryOpts);
+          }
+          const latestReports=await reports();
+          const nowFresh=freshSnapshots(latestReports,markets,started);
+          const allComplete=nowFresh.length===markets.length && latestReports.filter(r=>markets.includes(r.market)).every(r=>r.status==='complete');
+          result={...result,code:allComplete?0:nowFresh.length?2:1};
+        }
+      }
       const fresh=freshSnapshots(await reports(),markets,started,{acceptCategoryResume:resumeCategories}),decision=publicationDecision(result.code,fresh,markets,publish);partial=decision.partial;
       await update({collection_exit_code:result.code,fresh_markets:fresh,step:decision.reason+(publish?' 正在准备网站发布，尚未完成上传。':' 仅保存本机数据。')});
       console.log('本轮取得新榜单：'+(fresh.join('、')||'无')+'。');

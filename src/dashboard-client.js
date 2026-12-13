@@ -32,7 +32,15 @@ $('rail').addEventListener('click',e=>{if(mobileRail.matches && e.target.closest
 document.addEventListener('keydown',e=>{if(e.key==='Escape' && document.body.classList.contains('drawer'))$('shade').click();});
 mobileRail.addEventListener('change',initRail);
 const marketSelect=$('market-select');
-function syncMarketSelection(){const option=[...marketSelect.options].find(o=>o.dataset.market===currentMarket.code);if(option)marketSelect.value=option.value;document.querySelectorAll('[data-market-chip]').forEach(btn=>{const active=btn.dataset.marketChip===currentMarket.code;btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));});}
+const togglePressed=(selector,predicate)=>document.querySelectorAll(selector).forEach(el=>{const active=predicate(el);el.classList.toggle('active',active);el.setAttribute('aria-pressed',String(active));});
+const boardSlotCache=new WeakMap();
+function boardSlots(b){
+  if(!b)return null;
+  let slots=boardSlotCache.get(b);
+  if(!slots){slots=new Map();(b.products||[]).forEach((p,idx)=>slots.set(p,idx));boardSlotCache.set(b,slots);}
+  return slots;
+}
+function syncMarketSelection(){const option=[...marketSelect.options].find(o=>o.dataset.market===currentMarket.code);if(option)marketSelect.value=option.value;togglePressed('[data-market-chip]',btn=>btn.dataset.marketChip===currentMarket.code);}
 syncMarketSelection();addEventListener('pageshow',syncMarketSelection);
 marketSelect.addEventListener('change',event=>{location.assign(marketNavigationUrl(event.target.selectedOptions[0].dataset.market,location.href,staticSite,currentMarket.code,period));});
 document.querySelectorAll('[data-market-chip]').forEach(btn=>btn.addEventListener('click',()=>{if(btn.dataset.marketChip!==currentMarket.code)location.assign(marketNavigationUrl(btn.dataset.marketChip,location.href,staticSite,currentMarket.code,period));}));
@@ -292,10 +300,7 @@ function syncCategoryFilterOptions() {
   select.value=selectedCategory;
 }
 function syncDisplayModeButtons() {
-  document.querySelectorAll('[data-display-mode]').forEach(btn=>{
-    const active=btn.dataset.displayMode===displayMode;
-    btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));
-  });
+  togglePressed('[data-display-mode]',btn=>btn.dataset.displayMode===displayMode);
 }
 $('show-filters').addEventListener('click',()=>{
   const show=$('show-filters').getAttribute('aria-expanded')!=='true';
@@ -335,16 +340,13 @@ function drawTable() {
     tableHeaders=['商品数排名','一级类目','上榜商品数','样本 GMV 区间（源站 $）','最好源站排名'];
     tableRows=(categories()?.categories || []).filter(p=>(!selectedCategory || p.category===selectedCategory)&&p.category.toLocaleLowerCase().includes(query)).map(p=>[p.rank,p.category,p.listed_products,range(p.gmv_low_sum,p.gmv_high_sum),p.best_source_rank]);
     $('table-note').textContent='近 '+period+' 天 Top200 样本，已归类 '+(categories()?.classified_count || 0)+' / '+(b?.products.length || 0)+' 件。按上榜商品数排序；不是全站类目销售排名。';
-  } else if(view==='cumulative') {
-    tableHeaders=['候选排名','商品','累计已售原文','7 天观测增量','30 天观测增量','店铺','一级类目'];
-    const products=(report.cumulative_board || []).filter(matches);displayedProducts.push(...products);tableLinks=products.map(p=>safeProductUrl(p.product_url));
-    tableRows=products.map(p=>[p.rank,p.name,p.sold_text,delta(p.delta_7d),delta(p.delta_30d),p.shop,p.category || '未归类']);
-    $('table-note').textContent='两个窗口候选合并后的累计已售榜，不随 7/30 天按钮变化。不是全站累计销量排名。';
   } else {
-    tableHeaders=['候选排名','商品',period+' 天观测增量','累计已售原文','店铺','一级类目'];
-    const products=(report.observed_delta_boards.find(p=>p.period_days===period)?.products || []).filter(matches);displayedProducts.push(...products);tableLinks=products.map(p=>safeProductUrl(p.product_url));
-    tableRows=products.map(p=>[p.rank,p.name,delta(period===7?p.delta_7d:p.delta_30d),p.sold_text,p.shop,p.category || '未归类']);
-    $('table-note').textContent='累计计数与 '+period+' 天前同商品观测值的差，仅排序有基线的候选；不是官方期间销量。';
+    const isCumulative=view==='cumulative';
+    tableHeaders=isCumulative?['候选排名','商品','累计已售原文','7 天观测增量','30 天观测增量','店铺','一级类目']:['候选排名','商品',period+' 天观测增量','累计已售原文','店铺','一级类目'];
+    const source=isCumulative?(report.cumulative_board || []):(report.observed_delta_boards.find(p=>p.period_days===period)?.products || []);
+    const products=source.filter(matches);displayedProducts.push(...products);tableLinks=products.map(p=>safeProductUrl(p.product_url));
+    tableRows=products.map(p=>isCumulative?[p.rank,p.name,p.sold_text,delta(p.delta_7d),delta(p.delta_30d),p.shop,p.category || '未归类']:[p.rank,p.name,delta(period===7?p.delta_7d:p.delta_30d),p.sold_text,p.shop,p.category || '未归类']);
+    $('table-note').textContent=isCumulative?'两个窗口候选合并后的累计已售榜，不随 7/30 天按钮变化。不是全站累计销量排名。':'累计计数与 '+period+' 天前同商品观测值的差，仅排序有基线的候选；不是官方期间销量。';
   }
   const headCells=tableHeaders.map((h,idx)=>{
     if(view==='official')h=['排名','商品信息','价格','GMV ($)','点击次数','点击率','店铺','类目','评分'][idx];
@@ -371,13 +373,13 @@ function drawTable() {
   $('row-count').textContent=countParts.join(' · ');
   $('clear-list-category').hidden=!selectedCategory;
   $('clear-list-category').textContent=selectedCategory?'清除类目：'+selectedCategory:'清除类目筛选';
-  document.querySelectorAll('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.setAttribute('aria-pressed',String(b.dataset.view===view));});
+  togglePressed('[data-view]',b=>b.dataset.view===view);
   drawTablePage();
 }
 function renderThumb(product) {
-  const image=productImageSource(product);
-  const slot=product.image_thumbnail && board()?.products.indexOf(product);
-  const sheet=typeof slot==='number' && slot>=0 && board().thumbnail_sheets?.[Math.floor(slot/20)];
+  const b=board(),image=productImageSource(product);
+  const slot=product.image_thumbnail && boardSlots(b)?.get(product);
+  const sheet=typeof slot==='number' && slot>=0 && b?.thumbnail_sheets?.[Math.floor(slot/20)];
   const alt=esc(product.name)+' 商品图片';
   return sheet && /^\/product-thumbnails\/[a-f0-9]{64}\.webp$/.test(sheet) && location.protocol!=='file:'
     ? '<span class="rank-tile"><img class="rank-sheet" src="'+sheet+'" data-fallback="'+esc(image)+'" alt="'+alt+'" loading="lazy" decoding="async" style="left:-'+(slot%5*52)+'px;top:-'+(Math.floor(slot%20/5)*52)+'px"></span>'
@@ -516,7 +518,7 @@ function render() {
   $('window').textContent=b ? b.start_date+' 至 '+b.end_date+' · UTC 统计窗口' : '没有该窗口数据';
   if(section==='dashboard'){drawStats();drawTree();drawFacts();}
   if(section==='listings'){renderSummary(b);drawTable();}
-  document.querySelectorAll('[data-period]').forEach(b=>{b.classList.toggle('active',Number(b.dataset.period)===period);b.setAttribute('aria-pressed',String(Number(b.dataset.period)===period));});
+  togglePressed('[data-period]',b=>Number(b.dataset.period)===period);
 }
 document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click',()=>selectPeriod(Number(b.dataset.period))));
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;resetTable();}));
@@ -548,7 +550,8 @@ document.querySelectorAll('[data-dashboard-tab]').forEach(button=>{
 });
 $('table-previous').addEventListener('click',()=>changeTablePage(-1));
 $('table-next').addEventListener('click',()=>changeTablePage(1));
-$('query').addEventListener('input',resetTable);
+let queryTimer=null;
+$('query').addEventListener('input',()=>{clearTimeout(queryTimer);queryTimer=setTimeout(resetTable,120);});
 $('metric').addEventListener('change',drawTree);
 $('clear-category').addEventListener('click',()=>{selectedCategory='';tablePage=0;drawTree();});
 $('clear-list-category').addEventListener('click',()=>{selectedCategory='';resetTable();});
@@ -557,7 +560,13 @@ const csvCell=value=>{let s=String(value??'');if(/^[\s]*[=+\-@]/.test(s))s="'"+s
 $('download-csv').addEventListener('click',()=>{const rows=!sellerOnly && tableLinks.some(Boolean)?[[...tableHeaders,'商品链接'],...tableRows.map((r,i)=>[...r,tableLinks[i] || ''])]:[tableHeaders,...tableRows];download(report.market+'-'+report.report_date+'-'+period+'d-'+view+'.csv','\uFEFF'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8');});
 $('download-summary').addEventListener('click',()=>download(report.market+'-'+report.report_date+'-daily-summary.md','# '+currentMarket.name+'每日数据总结\n\n数据采集日：'+report.report_date+'\n\n'+(report.daily_summary?.status==='ok'?report.daily_summary.text:'AI 总结尚未生成。')+'\n\n## 当前 '+period+' 天窗口的统计摘要\n\n'+factText+'\n\n范围：官方 Top200 样本，非全站市场；GMV 为区间，非实际销量。','text/markdown;charset=utf-8'));
 $('quality').textContent='官方榜完整：'+(report.coverage.official_boards_complete?'是':'否')+'。报告状态：'+report.status+'。'+(report.warnings || []).join(' ')+(report.failure?' 本次异常：'+report.failure:'')+(report.dashboard?.latest_attempt?.failed?' 最近采集错误：'+report.dashboard.latest_attempt.message:'');
-new ResizeObserver(()=>drawTree()).observe($('treemap'));
+let lastTreeWidth=0,lastTreeHeight=0;
+new ResizeObserver(entries=>{
+  const rect=entries[0]?.contentRect;
+  if(rect&&rect.width===lastTreeWidth&&rect.height===lastTreeHeight)return;
+  if(rect){lastTreeWidth=rect.width;lastTreeHeight=rect.height;}
+  drawTree();
+}).observe($('treemap'));
 freshness();drawAI();renderSection();checkRefresh();setInterval(()=>{freshness();checkRefresh();},60000);
 
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkRefresh();});

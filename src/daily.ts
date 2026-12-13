@@ -305,14 +305,18 @@ try {
     for (const b of boards) {
       const rows = b.products.map(p => ({ period_days: b.period_days, start_date: b.start_date, end_date: b.end_date, source_timezone: b.source_timezone,
         ...p,...(sellerOnly?{source_url:rankSourceUrl}:{cumulative_sold_text:p.product_id ? obs.get(p.product_id)?.sold_text || "" : "", cumulative_sales_status:p.product_id ? obs.get(p.product_id)?.status || "not_collected" : "no_product_id"}) }));
-      await csv(new URL(`official-${b.period_days}d.csv`, runDir), rows);
-      await writeFile(new URL(`official-${b.period_days}d.json`, runDir), JSON.stringify(b, null, 2), "utf8");
+      await Promise.all([
+        csv(new URL(`official-${b.period_days}d.csv`, runDir), rows),
+        writeFile(new URL(`official-${b.period_days}d.json`, runDir), JSON.stringify(b), "utf8"),
+      ]);
     }
-    for (const b of categoryBoards) await csv(new URL(`categories-${b.period_days}d.csv`, runDir), b.categories.map(c => ({ period_days: b.period_days, start_date: b.start_date, end_date: b.end_date, scope: b.scope, ...c })));
-    for (const b of deltaBoards) await csv(new URL(`observed-increase-${b.period_days}d.csv`, runDir), b.products.map(p => ({ rank: p.rank, product_id: p.product_id, name: p.name, shop: p.shop, category: p.category,
-      observed_increase_estimate: (b.period_days === 7 ? p.delta_7d : p.delta_30d).value, approximate: (b.period_days === 7 ? p.delta_7d : p.delta_30d).approximate, scope: b.scope, product_url: p.product_url })));
-    await csv(new URL("cumulative-candidates.csv", runDir), cumulative.map(p => ({ rank: p.rank, product_id: p.product_id, name: p.name, shop: p.shop, category: p.category, sold_text: p.sold_text,
-      count_estimate: p.count_estimate, approximate: p.approximate, delta_7d_estimate: p.delta_7d.value, delta_7d_status: p.delta_7d.status, delta_30d_estimate: p.delta_30d.value, delta_30d_status: p.delta_30d.status, product_url: p.product_url })));
+    await Promise.all([
+      ...categoryBoards.map(b => csv(new URL(`categories-${b.period_days}d.csv`, runDir), b.categories.map(c => ({ period_days: b.period_days, start_date: b.start_date, end_date: b.end_date, scope: b.scope, ...c })))),
+      ...deltaBoards.map(b => csv(new URL(`observed-increase-${b.period_days}d.csv`, runDir), b.products.map(p => ({ rank: p.rank, product_id: p.product_id, name: p.name, shop: p.shop, category: p.category,
+        observed_increase_estimate: (b.period_days === 7 ? p.delta_7d : p.delta_30d).value, approximate: (b.period_days === 7 ? p.delta_7d : p.delta_30d).approximate, scope: b.scope, product_url: p.product_url })))),
+      csv(new URL("cumulative-candidates.csv", runDir), cumulative.map(p => ({ rank: p.rank, product_id: p.product_id, name: p.name, shop: p.shop, category: p.category, sold_text: p.sold_text,
+        count_estimate: p.count_estimate, approximate: p.approximate, delta_7d_estimate: p.delta_7d.value, delta_7d_status: p.delta_7d.status, delta_30d_estimate: p.delta_30d.value, delta_30d_status: p.delta_30d.status, product_url: p.product_url }))),
+    ]);
     // 失败或分页不全时保留上一份完整官方榜快照，避免“今日榜”被错误结果覆盖。
     if (officialComplete && !failure) {
       // 先发布本次新数据和“AI 正在生成”，不沿用昨日总结；所有 CSV 此时已落盘。

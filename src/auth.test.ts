@@ -24,7 +24,10 @@ test('未登录时根路径、备用HTML、JSON、POST和伪造Cookie都无法�
  assert.equal(h.assetCalls(),0);assert.equal((await h.send('/api/data')).status,401);
  assert.equal((await h.send('/latest.html',{method:'POST'})).status,401);
  const missing=await worker.fetch(new Request('https://site.test/'),{ASSETS:h.env.ASSETS});assert.equal(missing.status,503);assert.equal(h.assetCalls(),0);
- assert.equal((await h.send('/login')).status,200);assert.equal(h.assetCalls(),1);h.db.close();
+ assert.equal((await h.send('/login')).status,200);assert.equal(h.assetCalls(),1);
+ const font=await h.send('/fonts/instrument.woff2');assert.equal(font.status,200);assert.match(font.headers.get('cache-control')!,/immutable/);
+ assert.equal((await h.send('/fonts/instrument.woff2',{method:'POST'})).status,405);
+ h.db.close();
 });
 test('密码校验、CSRF、随机会话摘要、退出和账号停用均在服务端生效，所有响应禁止缓存',async()=>{
  const h=await setup();

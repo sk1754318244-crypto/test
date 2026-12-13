@@ -40,10 +40,24 @@ function initPricing() {
     if($('pricing-breakdown-bar'))$('pricing-breakdown-bar').replaceChildren();
     form.querySelectorAll('[aria-invalid]').forEach(el=>el.removeAttribute('aria-invalid'));
   }
+  function safeHttpsLink(url, text, allowedHosts) {
+    try {
+      const u=new URL(url);
+      if(u.protocol!=='https:' || (allowedHosts && !allowedHosts.includes(u.hostname))) return null;
+      const a=document.createElement('a');a.href=u.href;a.textContent=text;a.target='_blank';a.rel='noopener noreferrer';
+      return a;
+    } catch { return null; }
+  }
+  function clearResearch(statusText) {
+    if(staticSite)return;
+    $('pricing-research-question').value='';
+    $('pricing-research-answer').textContent='';
+    $('pricing-research-sources').replaceChildren();
+    if(statusText!==undefined)$('pricing-research-status').textContent=statusText;
+  }
   function applyValues(raw) {
     const clean=normalize(raw);
     syncPricingMarket(clean.market);
-    drawTaxes();
     for (const key of fields) writeField(key,clean[key]);
     drawTaxes();
     modeNote();invalidate();showReference();drawFreight();if(card)invalidate('填好参数，开始试算');
@@ -58,7 +72,7 @@ function initPricing() {
     drawTaxes();
     freightReferenceKey=m.code==='SG'?'sg-daily-official-freight-reference-v1':'daily-official-freight-reference-'+m.code;
     try{const saved=JSON.parse(localStorage.getItem(freightReferenceKey)||'null');if(card && saved?.route===card.route && saved.service===card.service && typeof saved.weight_g==='number' && quoteFreight(card,saved.weight_g))lastQuoteWeight=saved.weight_g;}catch{}
-    if(!staticSite){$('pricing-research-question').placeholder='例如：中国大陆直邮'+m.name+'头程运费';$('pricing-research-question').value='';$('pricing-research-answer').textContent='';$('pricing-research-sources').replaceChildren();$('pricing-research-status').textContent='请输入当前站点的物流问题再检索。';}
+    if(!staticSite){$('pricing-research-question').placeholder='例如：中国大陆直邮'+m.name+'头程运费';clearResearch('请输入当前站点的物流问题再检索。');}
   }
   function templateOptions(selected='') {
     const select=$('pricing-template');select.replaceChildren(new Option('选择模板',''));
@@ -92,7 +106,7 @@ function initPricing() {
     if(event.target.name==='market'){
       fxMode='auto';applyValues(defaultsForMarket(event.target.value));$('price-name').value='';templateOptions();
       document.body.dataset.pricingEditing='true';$('pricing-template-status').textContent='已切换至'+target().name+'，当前输入与税费确认已清空；模板保留。';
-      if(!staticSite){$('pricing-research-question').value='';$('pricing-research-answer').textContent='';$('pricing-research-sources').replaceChildren();$('pricing-research-status').textContent='请输入当前站点的物流问题再检索。';}
+      clearResearch('请输入当前站点的物流问题再检索。');
     }else if(event.target.name){parametersChanged();}
   });
   $('pricing-tax-preset-free')?.addEventListener('click',()=>{
@@ -127,7 +141,7 @@ function initPricing() {
   });
   $('pricing-reset').addEventListener('click',()=>{
     fxMode='auto';applyValues(defaultsForMarket(target().code));$('price-name').value='';templateOptions();
-    if(!staticSite){$('pricing-research-question').value='';$('pricing-research-answer').textContent='';$('pricing-research-sources').replaceChildren();}
+    clearResearch();
     showProductReference(null);
     delete document.body.dataset.pricingEditing;if(card)invalidate('填好参数，开始试算');
     $('pricing-template-status').textContent='已清空当前输入，已保存模板保留。';
@@ -243,8 +257,7 @@ function initPricing() {
     for(const part of ['goods','service']){
       const label=part==='goods'?'商品税':'平台服务税',check=reference.tax_checks?.[target().code]?.[part];
       const line=document.createElement('p');line.className='fine';appendCheck(line,check,label,policy?.checked_at);status.append(line);
-      const sources=policy?.[part+'_sources']||[];
-      for(const source of sources){const link=document.createElement('a');try{const u=new URL(source.url);if(u.protocol!=='https:')continue;link.href=u.href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=source.title+' ';line.append(link);}catch{}}
+      for(const source of policy?.[part+'_sources']||[]){const link=safeHttpsLink(source.url,source.title+' ');if(link)line.append(link);}
     }
   }
   function appendFreightSources(element,freight){
@@ -256,8 +269,8 @@ function initPricing() {
     if(check?.status==='verified')element.append(label+'最近核对：'+time(check.verified_at)+'（北京时间）。');
     else if(check)element.append(label+'本次未确认更新：'+(check.message||check.status)+'；保留此前资料，最近核对 '+time(check.verified_at||previous)+'。');
     else element.append(label+'最近核对：'+time(previous)+'；等待每日脚本联网核对。');
-    for(const related of check?.related_sources||[]){try{const u=new URL(related.url);if(u.protocol==='https:'){const a=document.createElement('a');a.href=u.href;a.textContent=' 官方税率依据 ';a.target='_blank';a.rel='noopener noreferrer';element.append(a);}}catch{}}
-    if(check?.source_url){try{const u=new URL(check.source_url);if(u.protocol==='https:'){const a=document.createElement('a');a.href=u.href;a.textContent=' 本次官方核对来源 ';a.target='_blank';a.rel='noopener noreferrer';element.append(a);}}catch{}}
+    for(const related of check?.related_sources||[]){const a=safeHttpsLink(related.url,' 官方税率依据 ');if(a)element.append(a);}
+    if(check?.source_url){const a=safeHttpsLink(check.source_url,' 本次官方核对来源 ');if(a)element.append(a);}
   }
   function showReference() {
     $('pricing-fx-mode').value=fxMode;$('price-exchangeRate').readOnly=fxMode==='auto';
@@ -269,7 +282,7 @@ function initPricing() {
     }
     const info=$('pricing-fx-info');info.replaceChildren();
     info.append(valid?'1 CNY = '+Number(fx.rate.toPrecision(10))+' '+currency+'；1 '+currency+' = '+Number(fx.inverse.toPrecision(8))+' CNY。源日期 '+fx.rate_date+'，获取于 '+new Date(fx.fetched_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+'。':'暂无 '+currency+' 有效参考汇率，可切换手动填写。');
-    if(valid){try{const u=new URL(fx.source_url);if(u.protocol==='https:'&&['www.chinamoney.com.cn','api.frankfurter.dev'].includes(u.hostname)){const link=document.createElement('a');link.href=u.href;link.textContent=' '+fx.source+' 来源';link.target='_blank';link.rel='noopener noreferrer';info.append(link);}}catch{}}
+    if(valid){const link=safeHttpsLink(fx.source_url,' '+fx.source+' 来源',['www.chinamoney.com.cn','api.frankfurter.dev']);if(link)info.append(link);}
     info.append(' 随每日采集更新，计划北京时间 '+String(schedule.hour).padStart(2,'0')+':'+String(schedule.minute).padStart(2,'0')+' 开始；页面每分钟核对网站已发布参考值，非实时成交或结算汇率。');
     const error=reference.fx_errors?.[currency] || (currency==='SGD'?reference.fx_error:null);
     if(error)info.append(' 最近获取失败，正在保留上次有效值：'+error);
@@ -353,7 +366,7 @@ function initPricing() {
     $('pricing-research-answer').textContent=job.result.summary+'\n\n'+job.result.notes.join('\n');
     const sources=$('pricing-research-sources');sources.replaceChildren();
     sources.append('联网检索于 '+new Date(job.result.searched_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+'；本机模型 '+job.result.model+'。');
-    for(const source of job.result.sources){try{const u=new URL(source.url);if(u.protocol!=='https:'||!['seller.tiktokglobalshop.com','seller.tiktokshopglobalselling.com','seller-sg.tiktok.com'].includes(u.hostname))continue;const link=document.createElement('a');link.href=u.href;link.textContent=source.title;link.target='_blank';link.rel='noopener noreferrer';sources.append(link);}catch{}}
+    for(const source of job.result.sources){const link=safeHttpsLink(source.url,source.title,['seller.tiktokglobalshop.com','seller.tiktokshopglobalselling.com','seller-sg.tiktok.com']);if(link)sources.append(link);}
   }
   async function pollResearch(){
     if(researchPolling)return;researchPolling=true;

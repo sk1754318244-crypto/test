@@ -1,42 +1,14 @@
-/* 定价计算器 · 重新设计的 macOS 磨砂财务试算工作台 */
+/* 定价计算器 · 黑白极简财务试算工作台 */
 body[data-section="pricing"] .quality { display: none; }
 .pricing-intro { margin-top: 5px; font-size: 13px; line-height: 1.65; color: var(--muted); }
 
-/* 双栏比例：左侧步骤卡片清晰分区，右侧黑曜石报价单吸顶跟随 */
-.pricing-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.48fr) minmax(370px, 1fr);
-  gap: 22px;
-  align-items: start;
-}
+.pricing-layout { display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(370px, 1fr); gap: 22px; align-items: start; }
 .pricing-parameters { min-width: 0; }
 
-/* 顶部快捷配置区（站点 / 模板） */
-.pricing-top-cards {
-  display: grid;
-  grid-template-columns: 1fr 1.35fr;
-  gap: 14px;
-  margin: 18px 0 14px;
-}
-.pricing-subcard {
-  padding: 16px 18px;
-  border-radius: 16px;
-  background: rgba(244, 248, 253, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 14px rgba(15, 23, 42, 0.03);
-  min-width: 0;
-}
+.pricing-top-cards { display: grid; grid-template-columns: 1fr 1.35fr; gap: 14px; margin: 18px 0 14px; }
+.pricing-subcard { padding: 16px 18px; border-radius: 12px; background: var(--tile); border: 1px solid var(--line-subtle); min-width: 0; }
 
-/* 参数分区卡片化：每一步都是独立清透的子面板 */
-.pricing-parameters fieldset {
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.58);
-  padding: 18px 20px 20px;
-  margin: 18px 0 0;
-  min-width: 0;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.025);
-}
+.pricing-parameters fieldset { border: 1px solid var(--line); border-radius: 16px; background: #ffffff; padding: 18px 20px 20px; margin: 18px 0 0; min-width: 0; }
 .pricing-parameters legend {
   width: 100%;
   float: left;
@@ -51,9 +23,7 @@ body[data-section="pricing"] .quality { display: none; }
   letter-spacing: -0.015em;
   color: var(--ink);
 }
-.pricing-parameters fieldset > :not(legend) {
-  clear: both;
-}
+.pricing-parameters fieldset > :not(legend) { clear: both; }
 .step-pill {
   display: inline-grid;
   place-items: center;
@@ -68,50 +38,26 @@ body[data-section="pricing"] .quality { display: none; }
   letter-spacing: 0.02em;
 }
 
-.pricing-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 15px 18px;
-}
+.pricing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px 18px; }
 .pricing-grid.three-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .pricing-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.pricing-field > span:first-child {
-  color: var(--ink-secondary);
-  font-size: 12px;
-  font-weight: 550;
-}
+.pricing-field > span:first-child { color: var(--ink-secondary); font-size: 12px; font-weight: 550; }
 .pricing-field input, .pricing-field select { width: 100%; min-width: 0; }
 
-/* 复合输入框：纯白高亮输入面 + 柔和单位后缀 */
 .pricing-input {
   display: flex;
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff;
   overflow: hidden;
   align-items: center;
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.02);
   transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
 }
 .pricing-input:hover { border-color: rgba(15, 23, 42, 0.22); }
-.pricing-input input {
-  border: 0;
-  background: transparent;
-  flex: 1;
-  width: 0;
-  outline: none;
-  box-shadow: none;
-  padding: 9px 12px;
-  font-size: 14px;
-  font-weight: 500;
-}
-.pricing-input input:focus { box-shadow: none; background: transparent; }
-.pricing-input:focus-within {
-  background: #ffffff;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3.5px var(--accent-ring);
-}
+.pricing-input input { border: 0; background: transparent; flex: 1; width: 0; outline: none; box-shadow: none; padding: 9px 12px; font-size: 14px; font-weight: 500; }
+.pricing-input input:focus { box-shadow: none; background: #ffffff; }
+.pricing-input:focus-within { background: #ffffff; border-color: var(--accent); box-shadow: 0 0 0 3.5px var(--accent-ring); }
 .pricing-input > span, .pricing-input > select {
   width: auto;
   padding: 9px 12px;
@@ -124,84 +70,27 @@ body[data-section="pricing"] .quality { display: none; }
   border-left: 1px solid var(--line);
   border-radius: 0;
 }
-.pricing-input > select:focus { box-shadow: none; background: var(--tile-hover); }
+.pricing-input > select:focus { box-shadow: none; background: #ffffff; }
 input:read-only { background: rgba(242, 246, 252, 0.85); color: var(--muted); }
 
 .pricing-parameters .fine { margin-top: 8px; }
 
-/* 模板栏 */
 .pricing-template-bar { display: flex; align-items: end; gap: 8px; margin-bottom: 10px; }
-.pricing-template-bar label {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 550;
-  color: var(--ink-secondary);
-}
+.pricing-template-bar label { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 6px; font-size: 12px; font-weight: 550; color: var(--ink-secondary); }
 .pricing-template-bar select { min-width: 0; width: 100%; background: #ffffff; }
-.pricing-template-bar button {
-  white-space: nowrap;
-  font-size: 12px;
-  background: #ffffff;
-  border-radius: var(--pill-radius);
-  padding: 8px 14px;
-}
+.pricing-template-bar button { white-space: nowrap; font-size: 12px; background: #ffffff; border: 1px solid var(--line); border-radius: var(--pill-radius); padding: 8px 14px; }
 
-/* 关联榜单参考商品条（清透冰蓝提示卡） */
-.pricing-product-ref {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 13px 16px;
-  margin: 12px 0 4px;
-  border-radius: 14px;
-  background: rgba(235, 244, 255, 0.72);
-  border: 1px solid rgba(186, 218, 255, 0.82);
-  flex-wrap: wrap;
-}
+.pricing-product-ref { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 16px; margin: 12px 0 4px; border-radius: 12px; background: #fafafa; border: 1px solid var(--line); flex-wrap: wrap; }
 .pricing-product-ref-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .pricing-product-ref-copy strong { font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
 .pricing-product-ref-copy .fine { margin-top: 0; }
 
-/* 官方税费参考卡 */
-.official-tax-value {
-  min-height: 46px;
-  padding: 13px 16px;
-  border-radius: 13px;
-  background: rgba(242, 246, 252, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  display: grid;
-  gap: 4px;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--ink);
-}
+.official-tax-value { min-height: 46px; padding: 13px 16px; border-radius: 13px; background: #fafafa; border: 1px solid var(--line-subtle); display: grid; gap: 4px; font-size: 12.5px; line-height: 1.6; color: var(--ink); }
 .official-tax-value strong { font-size: 13px; font-weight: 600; }
 .pricing-tax-reference { margin-top: 14px; }
-.official-tax-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
-  font-size: 12px;
-  font-weight: 550;
-  color: var(--muted);
-  flex-wrap: wrap;
-}
+.official-tax-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 12px; font-weight: 550; color: var(--muted); flex-wrap: wrap; }
 .pricing-tax-reference .official-tax-value .fine { margin-top: 2px; color: var(--muted); }
-.pricing-tax-confirm-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  margin-top: 14px;
-  flex-wrap: wrap;
-}
+.pricing-tax-confirm-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
 .pricing-tax-confirm {
   display: flex;
   align-items: flex-start;
@@ -209,187 +98,53 @@ input:read-only { background: rgba(242, 246, 252, 0.85); color: var(--muted); }
   flex: 1 1 280px;
   padding: 12px 14px;
   border-radius: 13px;
-  background: rgba(242, 246, 252, 0.85);
-  border: 1px solid var(--line);
+  background: #fafafa;
+  border: 1px solid var(--line-subtle);
   font-size: 12px;
   line-height: 1.6;
   color: var(--ink-secondary);
   cursor: pointer;
 }
-.pricing-tax-confirm input[type="checkbox"] {
-  width: 15px;
-  height: 15px;
-  margin: 3px 0 0;
-  flex-shrink: 0;
-  accent-color: var(--ink);
-  cursor: pointer;
-}
-
+.pricing-tax-confirm input[type="checkbox"] { width: 15px; height: 15px; margin: 3px 0 0; flex-shrink: 0; accent-color: var(--ink); cursor: pointer; }
 .pricing-fees { margin-top: 10px; }
 
-/* 底部操作栏：主按钮采用同款纯黑胶囊 */
-.pricing-actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
-}
-.pricing-actions button {
-  font-weight: 550;
-  font-size: 13px;
-  border-radius: var(--pill-radius);
-  padding: 9px 18px;
-}
-#pricing-calculate {
-  background: #1d1d1f;
-  color: #ffffff;
-  border-color: #1d1d1f;
-  padding-inline: 28px;
-  box-shadow: var(--shadow-cta);
-}
-#pricing-calculate:hover {
-  background: #000000;
-  border-color: #000000;
-  transform: translateY(-1px);
-}
+.pricing-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.pricing-actions button { font-weight: 550; font-size: 13px; border-radius: 999px; padding: 9px 18px; }
+#pricing-calculate { background: #1d1d1f; color: #ffffff; border-color: #1d1d1f; padding-inline: 28px; }
+#pricing-calculate:hover { background: #000000; border-color: #000000; }
 
-/* 右侧吸顶结果面板 */
 .pricing-results { align-self: start; position: sticky; top: 82px; }
 .pricing-empty { padding: 48px 18px; text-align: center; color: var(--muted); }
 .pricing-empty h3 { font-size: 15.5px; color: var(--ink); margin-bottom: 6px; }
 
-/* 重新设计的黑曜石建议标价主卡（层次清晰、数字突出） */
-.pricing-hero {
-  position: relative;
-  background: linear-gradient(145deg, #1d1d1f 0%, #2b2c30 100%);
-  color: #ffffff;
-  padding: 24px 26px 22px;
-  margin: 14px 0 20px;
-  border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow:
-    0 18px 40px rgba(15, 23, 42, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
-}
-.pricing-hero > span {
-  display: block;
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: rgba(255, 255, 255, 0.72);
-}
-.pricing-hero strong {
-  display: block;
-  font-size: 40px;
-  line-height: 1.16;
-  font-weight: 650;
-  letter-spacing: -0.035em;
-  margin: 8px 0 6px;
-  color: #ffffff;
-  overflow-wrap: anywhere;
-}
-.pricing-hero-note {
-  margin-top: 12px;
-  padding-top: 11px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.8);
-}
+.pricing-hero { position: relative; background: #0a0a0a; color: #ffffff; padding: 24px 26px 22px; margin: 14px 0 20px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.16); }
+.pricing-hero > span { display: block; font-size: 12px; font-weight: 500; letter-spacing: 0.02em; color: rgba(255, 255, 255, 0.72); }
+.pricing-hero strong { display: block; font-size: 44px; line-height: 1.16; font-weight: 600; letter-spacing: -0.04em; margin: 8px 0 6px; color: #ffffff; overflow-wrap: anywhere; }
+.pricing-hero-note { margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(255, 255, 255, 0.14); font-size: 12px; color: rgba(255, 255, 255, 0.8); }
 
-/* 成本 / 平台费 / 利润结构条 */
-.pricing-breakdown-bar {
-  margin: 16px 0 20px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: rgba(244, 248, 253, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-}
-.pb-labels {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--ink-secondary);
-  margin-bottom: 9px;
-  flex-wrap: wrap;
-}
-.pb-track {
-  display: flex;
-  height: 8px;
-  border-radius: 999px;
-  overflow: hidden;
-  gap: 2px;
-  background: rgba(15, 23, 42, 0.06);
-}
-.pb-cost { background: #64748b; }
-.pb-fee { background: #94a3b8; }
-.pb-profit { background: #168a4c; }
+.pricing-breakdown-bar { margin: 16px 0 20px; padding: 14px 16px; border-radius: 12px; background: #fafafa; border: 1px solid var(--line-subtle); }
+.pb-labels { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; font-weight: 500; color: var(--ink-secondary); margin-bottom: 9px; flex-wrap: wrap; }
+.pb-track { display: flex; height: 8px; border-radius: 999px; overflow: hidden; gap: 2px; background: #ececec; }
+.pb-cost { background: #6e6e73; }
+.pb-fee { background: #b3b3b8; }
+.pb-profit { background: #1d1d1f; }
 
-/* 双币种财务明细表 */
 .pricing-summary { font-size: 12.5px; table-layout: fixed; margin-top: 10px; }
-.pricing-summary caption {
-  text-align: left;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--ink);
-  padding: 12px 0 8px;
-}
-.pricing-summary td, .pricing-summary th {
-  padding: 9px 4px;
-  position: static;
-  min-width: 0;
-  max-width: none;
-  overflow-wrap: anywhere;
-}
+.pricing-summary caption { text-align: left; font-size: 12px; font-weight: 600; color: var(--ink); padding: 12px 0 8px; }
+.pricing-summary td, .pricing-summary th { padding: 9px 4px; position: static; min-width: 0; max-width: none; overflow-wrap: anywhere; }
 .pricing-summary td { text-align: right; color: var(--ink); font-weight: 550; }
 .pricing-summary th { font-weight: 450; width: 46%; white-space: normal; color: var(--ink-secondary); }
-.pricing-summary thead th {
-  width: 27%;
-  text-align: right;
-  background: transparent;
-  font-size: 11px;
-  color: var(--muted);
-  border-bottom: 1px solid var(--line);
-}
+.pricing-summary thead th { width: 27%; text-align: right; background: transparent; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line); }
 .pricing-summary thead th:first-child { width: 46%; text-align: left; }
 .pricing-summary tbody th { background: transparent; }
 
-.pricing-ratios {
-  font-size: 12px;
-  color: var(--ink-secondary);
-  margin: 16px 0 12px;
-  padding: 11px 14px;
-  border-radius: 12px;
-  background: rgba(244, 248, 253, 0.8);
-  line-height: 1.65;
-}
+.pricing-ratios { font-size: 12px; color: var(--ink-secondary); margin: 16px 0 12px; padding: 11px 14px; border-radius: 12px; background: rgba(244, 248, 253, 0.8); line-height: 1.65; }
 .pricing-export-row { margin-top: 14px; display: flex; justify-content: flex-end; }
 
-/* 报错提示 */
-.pricing-error {
-  background: rgba(255, 242, 241, 0.92);
-  border: 1px solid rgba(209, 47, 42, 0.18);
-  border-radius: 12px;
-  color: var(--negative);
-  padding: 11px 14px;
-  margin: 12px 0;
-  font-size: 12.5px;
-  line-height: 1.6;
-}
-.pricing-parameters [aria-invalid="true"] {
-  border-color: var(--negative);
-  box-shadow: 0 0 0 3px rgba(209, 47, 42, 0.14);
-}
+.pricing-error { background: rgba(255, 242, 241, 0.92); border: 1px solid rgba(209, 47, 42, 0.18); border-radius: 12px; color: var(--negative); padding: 11px 14px; margin: 12px 0; font-size: 12.5px; line-height: 1.6; }
+.pricing-parameters [aria-invalid="true"] { border-color: var(--negative); box-shadow: 0 0 0 3px rgba(209, 47, 42, 0.14); }
 
-.pricing-reference-controls, .freight-reference, .freight-research {
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
-}
+.pricing-reference-controls, .freight-reference, .freight-research { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
 .pricing-reference-controls label { font-size: 12.5px; color: var(--ink-secondary); font-weight: 550; }
 .pricing-reference-controls select { margin-left: 8px; }
 .freight-reference h3, .freight-research h3 { font-size: 14px; }
@@ -413,31 +168,3 @@ input:read-only { background: rgba(242, 246, 252, 0.85); color: var(--muted); }
   .pricing-template-bar label { flex-basis: 100%; }
   .pricing-actions button { flex: 1; }
 }
-
-/* ==========================================================================
-   黑白主题：定价页覆盖（白底 / 发丝线 / 唯一黑色强调）
-   ========================================================================== */
-.pricing-subcard { background: var(--tile); border: 1px solid var(--line-subtle); box-shadow: none; border-radius: 12px; }
-.pricing-parameters fieldset { background: #ffffff; border: 1px solid var(--line); border-radius: 16px; box-shadow: none; }
-.pricing-input { background: #ffffff; border-color: var(--line); border-radius: 10px; }
-.pricing-input input:focus { background: #ffffff; }
-.pricing-input > select:focus { background: #ffffff; }
-.pricing-template-bar button { background: #ffffff; border-color: var(--line); }
-.pricing-product-ref { background: #fafafa; border-color: var(--line); border-radius: 12px; }
-.official-tax-value, .pricing-tax-confirm { background: #fafafa; border-color: var(--line-subtle); }
-.pricing-hero {
-  background: #0a0a0a;
-  border-color: rgba(255, 255, 255, 0.16);
-  border-radius: 16px;
-  box-shadow: none;
-}
-.pricing-hero strong { font-size: 44px; font-weight: 600; letter-spacing: -0.04em; }
-.pricing-breakdown-bar { background: #fafafa; border-color: var(--line-subtle); border-radius: 12px; }
-.pb-track { background: #ececec; }
-.pb-cost { background: #6e6e73; }
-.pb-fee { background: #b3b3b8; }
-.pb-profit { background: #1d1d1f; }
-.pricing-actions button { border-radius: 999px; }
-#pricing-calculate { box-shadow: none; }
-#pricing-calculate:hover { transform: none; }
-.pricing-summary caption { font-weight: 600; }

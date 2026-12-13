@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Script } from 'node:vm';
 import { filterAndSortProducts, freshnessMessages, parseMetricLowerBound } from './ranking-client-model.ts';
 import { dashboardResources, versionedReportPage } from './ranking-report.ts';
+import { minifyCss, minifyJs } from './minify.ts';
 
 test('多币种与区间指标下界解析兼容新加坡/马来/越南点号千分位/泰铢/比索及百分比', () => {
   assert.equal(parseMetricLowerBound('S$3,909.00 ~ S$3,909.00'), 3909);
@@ -70,4 +71,20 @@ test('顶部提示仅在官方总榜缺失或真实报错时触发，主动跳�
   assert.deepEqual(freshnessMessages({ ...base, coverage: { official_boards_complete: false } }, '2026-12-02'), ['本份报告有缺失字段，请查看底部采集质量。']);
   assert.deepEqual(freshnessMessages({ ...base, coverage: { official_boards_complete: true, cumulative_sales_applicable: true, cumulative_sales_complete: false } }, '2026-12-02'), ['本份报告有缺失字段，请查看底部采集质量。']);
   assert.deepEqual(freshnessMessages(base, '2026-12-03'), ['当前展示 2026-12-02 的有效快照，尚非今日数据。']);
+});
+
+test('CSS 与 JS 压缩器保留媒体查询、calc 空格、正则与模板字符串且可正常执行', () => {
+  const css = '/* comment */\n.a :is(b, c) { width: calc(100% - 36px); background: url("data:image/svg+xml,%3Csvg%3E%3C/svg%3E"); }';
+  const minCss = minifyCss(css);
+  assert.ok(!minCss.includes('comment'));
+  assert.ok(minCss.includes('.a :is(b,c){'));
+  assert.ok(minCss.includes('calc(100% - 36px)'));
+  assert.ok(minCss.includes('data:image/svg+xml'));
+
+  const js = '// lead\nconst re = /^\\/test\\/([a-z]+)$/i;\nconst msg = `hi ${1 + 2} /* keep */`;\nfunction fn(x) { /* block */ return x / 2; }';
+  const minJs = minifyJs(js);
+  assert.ok(!minJs.includes('lead'));
+  assert.ok(!minJs.includes('block'));
+  assert.ok(minJs.includes('/* keep */'));
+  assert.doesNotThrow(() => new Script(minJs));
 });

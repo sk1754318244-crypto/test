@@ -31,27 +31,28 @@ function resetTablePayloadCache(page:Page){
   tablePayloadIds.get(page)?.clear();
   tablePayloadRows.delete(page);
 }
+const SHOP_BRANCH_KEYS=['shop','shop_info','shopInfo','seller','seller_info','sellerInfo','store','store_info','storeInfo','merchant','merchant_info','merchantInfo'];
+const PRODUCT_BRANCH_KEYS=['product','product_info','productInfo','item','item_info','itemInfo','goods'];
+const ID_KEYS=['product_id','productId','item_id','itemId','spu_id','spuId','goods_id','goodsId'];
+const NAME_KEYS=['name','title','product_name','productName','item_name','itemName','goods_name','goodsName'];
+const SHOP_NAME_KEYS=['shop_name','shopName','seller_name','sellerName','store_name','storeName','merchant_name','merchantName'];
+function firstProp(obj:Record<string,unknown>|null|undefined,keys:readonly string[]){
+  if(!obj)return undefined;
+  for(const k of keys)if(obj[k]!==undefined)return obj[k];
+  return undefined;
+}
 function firstNonEmptyString(...values:unknown[]){
   for(const value of values)if(typeof value==='string'&&value.trim())return value.trim();
   return '';
 }
 function extractShopName(record:Record<string,unknown>):string{
-  const direct=firstNonEmptyString(
-    record.shop_name,record.shopName,record.seller_name,record.sellerName,
-    record.store_name,record.storeName,record.merchant_name,record.merchantName,
-    typeof record.shop==='string'?record.shop:undefined,
-    typeof record.seller==='string'?record.seller:undefined
-  );
+  const direct=firstNonEmptyString(...SHOP_NAME_KEYS.map(k=>record[k]),typeof record.shop==='string'?record.shop:undefined,typeof record.seller==='string'?record.seller:undefined);
   if(direct)return direct;
-  for(const key of ['shop','shop_info','shopInfo','seller','seller_info','sellerInfo','store','store_info','storeInfo','merchant','merchant_info','merchantInfo']){
+  for(const key of SHOP_BRANCH_KEYS){
     const sub=record[key];
     if(!sub||typeof sub!=='object'||Array.isArray(sub))continue;
     const obj=sub as Record<string,unknown>;
-    const nested=firstNonEmptyString(
-      obj.shop_name,obj.shopName,obj.seller_name,obj.sellerName,
-      obj.store_name,obj.storeName,obj.merchant_name,obj.merchantName,
-      obj.name,obj.title
-    );
+    const nested=firstNonEmptyString(...SHOP_NAME_KEYS.map(k=>obj[k]),obj.name,obj.title);
     if(nested)return nested;
   }
   return '';
@@ -68,14 +69,12 @@ export function extractSellerTableRows(payload:unknown):{id:string;name:string;s
     if(Array.isArray(node)){for(const item of node)visit(item,depth+1,inheritedShop,parentKey);return;}
     const record=node as Record<string,unknown>;
     const currentShop=extractShopName(record)||inheritedShop;
-    const nestedProduct=asRecord(record.product)??asRecord(record.product_info)??asRecord(record.productInfo)??asRecord(record.item)??asRecord(record.item_info)??asRecord(record.itemInfo)??asRecord(record.goods);
+    let nestedProduct:Record<string,unknown>|null=null;
+    for(const key of PRODUCT_BRANCH_KEYS){nestedProduct=asRecord(record[key]);if(nestedProduct)break;}
     const hasExplicitProductName=typeof(record.product_name??record.productName??record.item_name??record.itemName??record.goods_name??record.goodsName)==='string';
-    const rawId=record.product_id??record.productId??record.item_id??record.itemId??record.spu_id??record.spuId??record.goods_id??record.goodsId
-      ??nestedProduct?.product_id??nestedProduct?.productId??nestedProduct?.item_id??nestedProduct?.itemId??nestedProduct?.spu_id??nestedProduct?.spuId??nestedProduct?.goods_id??nestedProduct?.goodsId??nestedProduct?.id
-      ??(hasExplicitProductName||productBranch.test(parentKey)?record.id:undefined);
+    const rawId=firstProp(record,ID_KEYS)??firstProp(nestedProduct,ID_KEYS)??nestedProduct?.id??(hasExplicitProductName||productBranch.test(parentKey)?record.id:undefined);
     const idStr=typeof rawId==='string'||typeof rawId==='number'?String(rawId).trim():'';
-    const rawName=record.name??record.title??record.product_name??record.productName??record.item_name??record.itemName??record.goods_name??record.goodsName
-      ??nestedProduct?.name??nestedProduct?.title??nestedProduct?.product_name??nestedProduct?.productName??nestedProduct?.item_name??nestedProduct?.itemName;
+    const rawName=firstProp(record,NAME_KEYS)??firstProp(nestedProduct,NAME_KEYS);
     if(/^\d{10,}$/.test(idStr)&&typeof rawName==='string'&&rawName.trim()){
       rows.push({id:idStr,name:rawName.trim(),shop:currentShop});
       return;
@@ -358,6 +357,11 @@ export class OfficialRankSource {
     throw new Error("热卖榜没有在 30 秒内稳定加载，停止本次刷新。");
   }
 
+  async runTableStep(action:()=>Promise<unknown>){
+    if(typeof (this.page as Partial<Page>).waitForResponse==='function')await this.tableAction(action);
+    else{await action();await this.ready();}
+  }
+
   async range(days: number) {
     this.readyCache=null;
     const switchRange=async()=>{
@@ -372,8 +376,7 @@ export class OfficialRankSource {
     let currentSpan:number|null=null;
     try{const current=await this.dates();if(current.start&&current.end)currentSpan=(Date.parse(current.end+'T00:00:00Z')-Date.parse(current.start+'T00:00:00Z'))/86400000+1;}catch{}
     if(currentSpan===days)await this.ready();
-    else if(typeof (this.page as Partial<Page>).waitForResponse==='function')await this.tableAction(switchRange);
-    else{await switchRange();await this.ready();}
+    else await this.runTableStep(switchRange);
     const dates = await this.dates();
     const span = (Date.parse(dates.end + "T00:00:00Z") - Date.parse(dates.start + "T00:00:00Z")) / 86400000 + 1;
     if (span !== days) throw new Error(`源站实际日期跨度为 ${span} 天，与 ${days} 天不符。`);
@@ -389,14 +392,12 @@ export class OfficialRankSource {
     if ((await box.innerText()).includes("50/页")) return;
     this.readyCache=null;
     try {
-      const select50=async()=>{
+      await this.runTableStep(async()=>{
         await clickControl(box);
         const option = this.page.getByRole("option", { name: "50/页", exact: true });
         await option.waitFor({ state: "visible", timeout: 5000 });
         await clickControl(option);
-      };
-      if(typeof (this.page as Partial<Page>).waitForResponse==='function')await this.tableAction(select50);
-      else{await select50();await this.ready();}
+      });
       if (!(await box.innerText()).includes("50/页")) throw new Error("每页数量尚未生效。");
     } catch {
       // 每页数量只是性能优化，失败时恢复页面，继续按实际分页读取。
@@ -596,8 +597,7 @@ export class OfficialRankSource {
       await this.resetCategory();
       const totalTab=this.page.getByRole("tab", { name: "总榜", exact: true });
       if(await totalTab.getAttribute("aria-selected")!=="true"){
-        if(typeof (this.page as Partial<Page>).waitForResponse==='function')await this.tableAction(()=>clickControl(totalTab));
-        else{await clickControl(totalTab);await this.ready();}
+        await this.runTableStep(()=>clickControl(totalTab));
         if (await totalTab.getAttribute("aria-selected")!=="true") throw new Error("未确认源站已选中总榜，停止采集。");
       }
       const dates = await this.range(days);

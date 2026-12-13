@@ -25,3 +25,6 @@ dist/
 .DS_Store
 **/.DS_Store
 tmp-*.sh
+
+# Design prototypes and reference mockups (local only).
+/design/

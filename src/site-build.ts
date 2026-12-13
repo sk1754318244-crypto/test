@@ -15,6 +15,7 @@ let marketGMVReference;
 try{marketGMVReference=JSON.parse(await readFile(new URL('site/market-gmv-reference.json',root),'utf8'));}catch{marketGMVReference=JSON.parse(await readFile(new URL('data/market-gmv-reference.json',root),'utf8'));}
 const output = new URL("dist/", root);
 const imageDirectory = new URL('product-thumbnails/', output);
+const fontDirectory = new URL('fonts/', output);
 const buildId=randomUUID(),builtAt=new Date().toISOString();
 await mkdir(output, { recursive: true });
 const lockPath=new URL('.build.lock',output);
@@ -22,7 +23,11 @@ const lock=await acquireRunLock(lockPath);
 try {
 await lock.writeFile(JSON.stringify({pid:process.pid,started_at:builtAt}));
 await mkdir(imageDirectory, { recursive: true });
+await mkdir(fontDirectory, { recursive: true });
 await mkdir(new URL('reference-sources/',output),{recursive:true});
+for (const font of ['instrument.woff2', 'geistmono.woff2']) {
+  await copyFile(new URL(`../assets/fonts/${font}`, import.meta.url), new URL(font, fontDirectory));
+}
 const copiedSources=new Set<string>();
 for(const market of MARKETS){
  let card;try{card=pricingReference.freights?.[market.code]||JSON.parse(await readFile(new URL(`../data/${market.slug}-freight-rate.json`,import.meta.url),'utf8'));}catch{continue;}
@@ -51,24 +56,33 @@ for(const market of MARKETS){
  const publication=publicationManifest(report,buildId,builtAt);
  const thumbnails=new Map<string,string|null>();
  let unavailableImages=0;
+ const uniqueOriginals:string[]=[];
  for(const board of report.boards)for(const product of board.products){
    const original=product.image_data;
-   delete product.image_data;
-   delete product.image_thumbnail;
-   if(!original)continue;
-   if(!thumbnails.has(original)){
+   if(original && !thumbnails.has(original)){thumbnails.set(original,null);uniqueOriginals.push(original);}
+ }
+ let cursor=0;
+ await Promise.all(Array.from({length:Math.min(4,uniqueOriginals.length||1)},async()=>{
+   while(cursor<uniqueOriginals.length){
+     const original=uniqueOriginals[cursor++]!;
      const thumbnail=await compressProductImage(original);
      let name:string|null=null;
      if(thumbnail){
        const bytes=Buffer.from(thumbnail.slice(thumbnail.indexOf(',')+1),'base64');
        name=createHash('sha256').update(bytes).digest('hex')+'.webp';
        if(!publishedImages.has(name)){
-         await writeFile(new URL(name,imageDirectory),bytes);
          publishedImages.add(name);
+         await writeFile(new URL(name,imageDirectory),bytes);
        }
      }else unavailableImages++;
      thumbnails.set(original,name);
    }
+ }));
+ for(const board of report.boards)for(const product of board.products){
+   const original=product.image_data;
+   delete product.image_data;
+   delete product.image_thumbnail;
+   if(!original)continue;
    const name=thumbnails.get(original);
    if(name){
      product.image_thumbnail='/product-thumbnails/'+name;

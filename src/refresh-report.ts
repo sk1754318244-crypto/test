@@ -21,7 +21,7 @@ async function writeLatestPage(output:URL,report:RankingReport,page:ReturnType<t
 
 export async function saveLatestReport(output: URL, report: RankingReport) {
   const page=versionedReportPage(report);
-  await atomicWrite(new URL("latest.json",output),JSON.stringify(report,null,2));
+  await atomicWrite(new URL("latest.json",output),JSON.stringify(report));
   await writeLatestPage(output,report,page);
   return page.html;
 }
@@ -46,7 +46,7 @@ export async function refreshReferencePages(options?: Parameters<typeof versione
 export async function saveRefreshReport(report: RankingReport, runDir: URL, output: URL, publish: boolean) {
   report=await attachProductDetails(report);
   assertSummaryMatches(report);
-  const json=JSON.stringify(report,null,2),page=versionedReportPage(report),html=page.html;
+  const json=JSON.stringify(report),page=versionedReportPage(report),html=page.html;
   await writeReportFiles(runDir,"report",json,html);
   await writeFile(new URL("daily-summary.md",runDir),summaryMarkdown(report),"utf8");
   if (!publish) return;
