@@ -6,13 +6,21 @@
 <meta name="robots" content="noindex,nofollow">
 <title>登录 · 远擎电商数据管理</title>
 <style>
-@font-face{
-  font-family:'Instrument Sans';font-style:normal;font-weight:400 600;font-display:swap;
-  src:url('/fonts/instrument.woff2') format('woff2');
-}
-@font-face{
-  font-family:'Geist Mono';font-style:normal;font-weight:400 500;font-display:swap;
-  src:url('/fonts/geistmono.woff2') format('woff2');
+@font-face{font-family:'Instrument Sans';font-style:normal;font-weight:400 600;font-display:swap;src:url('/fonts/instrument.woff2') format('woff2')}
+@font-face{font-family:'Geist Mono';font-style:normal;font-weight:400 500;font-display:swap;src:url('/fonts/geistmono.woff2') format('woff2')}
+:root{
+  color-scheme:light;
+  --page:#fafafa;
+  --surface:#ffffff;
+  --tile:#f6f6f7;
+  --ink:#1d1d1f;
+  --ink-2:#424245;
+  --muted:#6e6e73;
+  --line:rgba(0,0,0,.1);
+  --line-input:rgba(0,0,0,.15);
+  --line-subtle:rgba(0,0,0,.065);
+  --font-sans:'Instrument Sans','PingFang SC','Hiragino Sans GB','Noto Sans SC','Microsoft YaHei',sans-serif;
+  --font-mono:'Geist Mono','SF Mono',ui-monospace,monospace;
 }
 *{box-sizing:border-box}
 html,body{height:100%}
@@ -21,123 +29,285 @@ body{
   min-height:100dvh;
   display:grid;
   place-items:center;
-  padding:32px 24px;
-  color:#1d1d1f;
-  background:#ffffff;
-  font:14px/1.55 'Instrument Sans','PingFang SC','Hiragino Sans GB','Noto Sans SC','Microsoft YaHei',sans-serif;
+  padding:28px 20px;
+  color:var(--ink);
+  background-color:var(--page);
+  background-image:radial-gradient(rgba(0,0,0,.065) 1px,transparent 0);
+  background-size:22px 22px;
+  font:14px/1.58 var(--font-sans);
   -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
   font-variant-numeric:tabular-nums;
 }
-main.login-shell{width:min(360px,100%)}
 .mono{
-  font-family:'Geist Mono','SF Mono',ui-monospace,monospace;
-  font-size:10px;
-  letter-spacing:.2em;
+  font-family:var(--font-mono);
+  font-size:10.5px;
+  letter-spacing:.14em;
   text-transform:uppercase;
-  color:#86868b;
+  color:var(--muted);
 }
-.brand{display:flex;align-items:center;gap:10px;margin-bottom:44px}
-.brand .word{font-size:13.5px;font-weight:600;letter-spacing:-.01em;line-height:1.25}
-.brand .word small{display:block;font-family:'Geist Mono',ui-monospace,monospace;font-size:8.5px;font-weight:400;letter-spacing:.18em;color:#86868b;margin-top:3px}
-h1{
-  font-size:40px;
-  line-height:1.08;
+main.login-shell{
+  width:min(860px,100%);
+  display:grid;
+  grid-template-columns:1.05fr 1fr;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:20px;
+  box-shadow:0 24px 60px rgba(0,0,0,.06),0 2px 8px rgba(0,0,0,.03);
+  overflow:hidden;
+}
+.showcase{
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:28px;
+  padding:36px 34px;
+  background:linear-gradient(180deg,#fafafa 0%,#f5f5f7 100%);
+  border-right:1px solid var(--line);
+}
+.brand-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:11px}
+.brand .word{font-size:14.5px;font-weight:600;letter-spacing:-.015em;line-height:1.25}
+.brand .word small{display:block;font-family:var(--font-mono);font-size:9px;font-weight:500;letter-spacing:.18em;color:var(--muted);margin-top:2px}
+.status-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:4px 10px;
+  border-radius:999px;
+  background:#ffffff;
+  border:1px solid var(--line);
+  font-family:var(--font-mono);
+  font-size:10px;
+  color:var(--ink-2);
+  white-space:nowrap;
+}
+.status-pill i{width:6px;height:6px;border-radius:50%;background:var(--ink);display:block}
+.showcase-copy h2{
+  margin:10px 0 0;
+  font-size:21px;
   font-weight:600;
-  letter-spacing:-.038em;
-  margin:14px 0 0;
+  letter-spacing:-.028em;
+  line-height:1.3;
+  color:var(--ink);
 }
-p.intro{color:#6e6e73;margin:10px 0 0;font-size:13.5px}
-form{margin-top:40px}
-.field{margin-bottom:26px}
-.field-head{display:flex;align-items:baseline;justify-content:space-between}
-label{display:block;color:#86868b}
+.showcase-copy p{margin:8px 0 0;font-size:13px;color:var(--muted);line-height:1.65}
+.markets{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.markets span{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:4px 9px;
+  border-radius:7px;
+  background:#ffffff;
+  border:1px solid var(--line-subtle);
+  font-size:11.5px;
+  font-weight:500;
+  color:var(--ink-2);
+}
+.markets b{font-family:var(--font-mono);font-size:10px;color:var(--muted);font-weight:500}
+.features{display:grid;gap:10px;margin-top:20px}
+.feature{
+  display:flex;
+  align-items:flex-start;
+  gap:11px;
+  padding:12px 13px;
+  border-radius:12px;
+  background:#ffffff;
+  border:1px solid var(--line-subtle);
+}
+.feature svg{width:16px;height:16px;flex:none;margin-top:2px;color:var(--ink)}
+.feature strong{display:block;font-size:12.5px;font-weight:600;color:var(--ink);line-height:1.3}
+.feature span{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;line-height:1.45}
+.showcase-foot{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding-top:16px;
+  border-top:1px solid var(--line-subtle);
+  font-size:11.5px;
+  color:var(--muted);
+}
+.showcase-foot svg{width:14px;height:14px;flex:none}
+
+.form-panel{
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  padding:40px 38px;
+  background:#ffffff;
+}
+h1{
+  font-size:30px;
+  line-height:1.15;
+  font-weight:600;
+  letter-spacing:-.034em;
+  margin:10px 0 0;
+}
+p.intro{color:var(--muted);margin:8px 0 0;font-size:13.5px}
+form{margin-top:28px}
+.field{margin-bottom:18px}
+.field-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+label{display:block;font-size:12px;font-weight:550;color:var(--ink-2)}
 input,button{font:inherit;color:inherit}
-input{
-  display:block;
-  width:100%;
-  border:0;
-  border-bottom:1px solid rgba(0,0,0,.3);
-  background:none;
-  padding:9px 0 10px;
-  font-size:15px;
-  color:#1d1d1f;
-  outline:none;
-  transition:border-color .16s ease;
-  border-radius:0;
+.input-box{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:0 13px;
+  border:1px solid var(--line-input);
+  border-radius:10px;
+  background:#ffffff;
+  transition:border-color .16s ease,box-shadow .16s ease;
 }
-input::placeholder{color:#c7c7cc;font-size:14px}
-input:focus{border-bottom-color:#1d1d1f}
+.input-box:hover{border-color:rgba(0,0,0,.28)}
+.input-box:focus-within{border-color:var(--ink);box-shadow:0 0 0 3px rgba(0,0,0,.08)}
+.input-box svg{width:16px;height:16px;flex:none;color:#8e8e93}
+.input-box input{
+  flex:1;
+  width:100%;
+  min-width:0;
+  border:0;
+  background:transparent;
+  padding:11px 0;
+  font-size:14px;
+  color:var(--ink);
+  outline:none;
+}
+.input-box input::placeholder{color:#aeaeb2;font-size:13.5px}
 button{cursor:pointer;background:none;border:0;padding:0}
-.show-password{font-size:11.5px;color:#6e6e73;border-radius:4px}
-.show-password:hover{color:#1d1d1f}
+.show-password{
+  font-size:11.5px;
+  font-weight:500;
+  color:var(--muted);
+  padding:2px 6px;
+  border-radius:6px;
+  transition:color .14s ease,background-color .14s ease;
+}
+.show-password:hover{color:var(--ink);background:#f2f2f2}
 #login-button{
-  display:block;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
   width:100%;
   margin-top:8px;
   background:#1d1d1f;
   color:#ffffff;
   border-radius:999px;
-  padding:13px 20px;
+  padding:12px 20px;
   font-size:13.5px;
-  font-weight:500;
-  transition:background-color .18s ease,transform .18s ease;
+  font-weight:550;
+  transition:background-color .16s ease,transform .14s ease;
 }
 #login-button:hover{background:#000000;transform:translateY(-1px)}
 #login-button:active{transform:translateY(0)}
-#login-button:disabled{opacity:.45;cursor:default;transform:none}
+#login-button:disabled{opacity:.5;cursor:default;transform:none}
+#login-button svg{width:15px;height:15px}
 .message:not(:empty){
-  margin-top:20px;
-  padding:11px 0 11px 13px;
-  border-left:2px solid #1d1d1f;
-  color:#1d1d1f;
+  margin-top:16px;
+  padding:10px 13px;
+  border-radius:10px;
+  border:1px solid rgba(0,0,0,.14);
+  border-left:3px solid #1d1d1f;
+  color:var(--ink);
   font-size:12.5px;
-  line-height:1.6;
+  line-height:1.55;
   background:#fafafa;
 }
 .note{
   font-size:11.5px;
-  color:#86868b;
-  margin:32px 0 0;
+  color:var(--muted);
+  margin:24px 0 0;
   padding-top:16px;
-  border-top:1px solid rgba(0,0,0,.1);
+  border-top:1px solid var(--line-subtle);
 }
-:focus-visible{outline:2px solid #1d1d1f;outline-offset:3px}
-@media(prefers-reduced-motion:reduce){input,#login-button{transition:none}}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.input-box input:focus-visible{outline:none}
+@media(max-width:780px){
+  body{padding:18px 14px}
+  main.login-shell{grid-template-columns:1fr;max-width:440px}
+  .showcase{padding:24px 22px;border-right:0;border-bottom:1px solid var(--line);gap:18px}
+  .features{display:none}
+  .form-panel{padding:28px 22px}
+  h1{font-size:26px}
+}
+@media(prefers-reduced-motion:reduce){.input-box,#login-button,.show-password{transition:none}}
 </style>
 </head>
 <body>
 <main class="login-shell">
-  <div class="brand">
-    <svg aria-hidden="true" width="34" height="34" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#1d1d1f"/><path d="M10 27V20M17 27V14M24 27V18M31 27V9" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/></svg>
-    <div class="word">远擎数据<small>YUANQING DATA</small></div>
-  </div>
-
-  <div class="mono">TikTok Shop · 东南亚五国</div>
-  <h1>登录工作台</h1>
-  <p class="intro">商品榜单、数据大盘与定价试算</p>
-
-  <form id="login-form">
-    <div class="field">
-      <label class="mono" for="username">账号</label>
-      <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="32" placeholder="请输入账号">
-    </div>
-    <div class="field">
-      <div class="field-head">
-        <label class="mono" for="password">密码</label>
-        <button type="button" class="show-password" id="show-password" aria-controls="password" aria-pressed="false">显示密码</button>
+  <section class="showcase" aria-label="系统概览">
+    <div>
+      <div class="brand-row">
+        <div class="brand">
+          <svg aria-hidden="true" width="36" height="36" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#1d1d1f"/><path d="M10 27V20M17 27V14M24 27V18M31 27V9" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/></svg>
+          <div class="word">远擎数据<small>YUANQING DATA</small></div>
+        </div>
+        <span class="status-pill"><i></i>PRIVATE</span>
       </div>
-      <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128" placeholder="请输入密码">
+      <div class="showcase-copy">
+        <h2>东南亚五国电商选品与定价工作台</h2>
+        <p>汇集 TikTok Shop 官方榜单快照、类目结构分析与五国税费头程试算工具。</p>
+        <div class="markets" aria-label="覆盖站点">
+          <span><b>SG</b> 新加坡</span><span><b>MY</b> 马来西亚</span><span><b>VN</b> 越南</span><span><b>TH</b> 泰国</span><span><b>PH</b> 菲律宾</span>
+        </div>
+      </div>
+      <div class="features">
+        <div class="feature">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20v-8h5v8m0 0V4h6v16m0 0V9h5v11M2 20h20"/></svg>
+          <div><strong>商品热卖榜单</strong><span>近 7 / 30 天 Top200 排名、多维筛选与商品译名详情</span></div>
+        </div>
+        <div class="feature">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z"/></svg>
+          <div><strong>数据大盘与 AI 日报</strong><span>类目矩形树图分布、市场 GMV 估算与每日分析总结</span></div>
+        </div>
+        <div class="feature">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2h14v20H5zM9 6h6M9 11h.2m5.8 0h.2M9 15h.2m5.8 0h.2M9 18h.2m5.8 0h.2"/></svg>
+          <div><strong>五国定价计算器</strong><span>同步官方头程价卡、参考汇率与各国 VAT/GST 口径</span></div>
+        </div>
+      </div>
     </div>
-    <button type="submit" id="login-button">登录工作台</button>
-    <div class="message" id="message" role="status" aria-live="polite"></div>
-  </form>
+    <div class="showcase-foot">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      <span>服务端会话校验 · 禁止缓存与搜索引擎收录</span>
+    </div>
+  </section>
 
-  <p class="note">如需获取账号或恢复访问，请联系管理员</p>
+  <section class="form-panel" aria-label="账号登录">
+    <div class="mono">TikTok Shop · Sign In</div>
+    <h1>登录工作台</h1>
+    <p class="intro">请输入授权账号与密码以进入数据管理后台</p>
+
+    <form id="login-form">
+      <div class="field">
+        <div class="field-head"><label for="username">账号</label></div>
+        <div class="input-box">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg>
+          <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="32" placeholder="例如：yq_admin_...">
+        </div>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <label for="password">密码</label>
+          <button type="button" class="show-password" id="show-password" aria-controls="password" aria-pressed="false">显示密码</button>
+        </div>
+        <div class="input-box">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128" placeholder="请输入登录密码">
+        </div>
+      </div>
+      <button type="submit" id="login-button"><span>登录工作台</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+      <div class="message" id="message" role="status" aria-live="polite"></div>
+    </form>
+
+    <p class="note">如需获取账号、停用旧设备或恢复访问，请联系管理员。</p>
+  </section>
 </main>
 <script>
-const form=document.getElementById('login-form'),message=document.getElementById('message'),button=document.getElementById('login-button'),password=document.getElementById('password');
+const form=document.getElementById('login-form'),message=document.getElementById('message'),button=document.getElementById('login-button'),buttonLabel=button.querySelector('span'),password=document.getElementById('password');
 document.getElementById('show-password').addEventListener('click',event=>{const shown=password.type==='password';password.type=shown?'text':'password';event.currentTarget.textContent=shown?'隐藏密码':'显示密码';event.currentTarget.setAttribute('aria-pressed',String(shown));});
-form.addEventListener('submit',async event=>{event.preventDefault();button.disabled=true;button.textContent='正在登录…';message.textContent='';try{const response=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:form.username.value.trim(),password:password.value}),signal:AbortSignal.timeout(20000)});const data=await response.json();if(!response.ok){message.textContent=data.error || '登录未完成，请稍后重试。';return;}password.value='';location.replace('/');}catch{message.textContent='暂时无法连接登录服务，请稍后重试。';}finally{button.disabled=false;button.textContent='登录工作台';}});
+form.addEventListener('submit',async event=>{event.preventDefault();button.disabled=true;buttonLabel.textContent='正在验证…';message.textContent='';try{const response=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:form.username.value.trim(),password:password.value}),signal:AbortSignal.timeout(20000)});const data=await response.json();if(!response.ok){message.textContent=data.error || '登录未完成，请稍后重试。';return;}password.value='';location.replace('/');}catch{message.textContent='暂时无法连接登录服务，请稍后重试。';}finally{button.disabled=false;buttonLabel.textContent='登录工作台';}});
 </script>
 </body>
 </html>
